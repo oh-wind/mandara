@@ -187,7 +187,7 @@ impl ClientInfo {
     /// Whether `other` is the same window in the same state, whatever its
     /// title says now.
     pub fn same_but_title(&self, other: &Self) -> bool {
-        let Self { id, title: _, app_id, monitor, tags, focused, floating, fullscreen, minimized, geometry, on_special, special_shown } = self;
+        let Self { id, title: _, app_id, monitor, tags, focused, floating, fullscreen, fills_work_area, maximized, minimized, geometry, on_special, special_shown } = self;
         *id == other.id
             && *app_id == other.app_id
             && *monitor == other.monitor
@@ -195,6 +195,8 @@ impl ClientInfo {
             && *focused == other.focused
             && *floating == other.floating
             && *fullscreen == other.fullscreen
+            && *fills_work_area == other.fills_work_area
+            && *maximized == other.maximized
             && *minimized == other.minimized
             && *geometry == other.geometry
             && *on_special == other.on_special

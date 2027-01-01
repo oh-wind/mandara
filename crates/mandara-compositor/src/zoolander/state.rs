@@ -248,6 +248,8 @@ impl State {
             focused: self.focused == Some(w.address),
             floating: w.floating,
             fullscreen: w.fullscreen,
+            fills_work_area: false,
+            maximized: false,
             minimized: w.minimized,
             geometry: (w.width > 0 && w.height > 0).then_some((w.x, w.y, w.width, w.height)),
             on_special: w.special,

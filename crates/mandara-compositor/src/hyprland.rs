@@ -667,6 +667,14 @@ mod tests {
     }
 
     #[test]
+    fn maximized_and_work_area_changes_are_not_title_only_events() {
+        let c = ClientInfo::default();
+        assert!(c.same_but_title(&ClientInfo { title: "Updated".into(), ..c.clone() }));
+        assert!(!c.same_but_title(&ClientInfo { maximized: true, ..c.clone() }));
+        assert!(!c.same_but_title(&ClientInfo { fills_work_area: true, ..c.clone() }));
+    }
+
+    #[test]
     fn explicit_maximized_is_distinct_from_fullscreen() {
         for (mode, expected) in [(0, false), (1, true), (2, false), (3, false)] {
             let c: HyprClient = serde_json::from_value(serde_json::json!({
