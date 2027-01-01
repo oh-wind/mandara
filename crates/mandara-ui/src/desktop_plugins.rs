@@ -36,9 +36,14 @@ pub fn enabled(id: &str, cfg: &ShellConfig, cx: &App) -> bool {
     cx.try_global::<PluginRegistry>().is_none_or(|r| r.get(id).is_none() || r.is_enabled(id, &cfg.plugins))
 }
 
-/// Whether `w` is drawn: its plugin is on.
+/// A saved prayer card still belongs to desktop-info, even while its
+/// data source is off. Keep its placement so it returns on re-enable.
+fn data_source(kind: &WidgetKind) -> Option<&'static str> {
+    matches!(kind, WidgetKind::Prayer(_)).then_some(crate::plugins::prayer::ID)
+}
+
 pub fn shows(w: &DesktopWidget, cfg: &ShellConfig, cx: &App) -> bool {
-    enabled(w.kind.plugin(), cfg, cx)
+    enabled(w.kind.plugin(), cfg, cx) && data_source(&w.kind).is_none_or(|id| enabled(id, cfg, cx))
 }
 
 /// One widget of `kind`, at the default place.
@@ -317,7 +322,8 @@ pub fn register(r: &mut PluginRegistry) {
         ("games", tk("Games"), tk("Your Steam games as covers; a click starts one"), "dice", || WidgetKind::Games(GamesWidget::default()), false),
     ];
     for (id, name, description, icon, make, menu) in info {
-        let kind = DesktopWidgetType::new(ids::INFO, id, name, description, icon, move || one(make()));
+        let mut kind = DesktopWidgetType::new(ids::INFO, id, name, description, icon, move || one(make()));
+        kind.requires = data_source(&make());
         r.desktop_widget(if menu { kind.in_menu() } else { kind });
     }
 
@@ -834,6 +840,32 @@ mod tests {
                 None => assert_eq!(family, "", "{id}"),
             }
         }
+    }
+
+    #[test]
+    fn prayer_cards_follow_the_service_without_hiding_other_info_cards() {
+        let mut r = PluginRegistry::default();
+        register(&mut r);
+        crate::plugins::prayer::register(&mut r);
+        let mut cfg = ShellConfig::default();
+        let prayer = crate::plugins::prayer::ID;
+        let check = |cfg: &ShellConfig, visible: bool| {
+            let keys: Vec<_> = r.enabled_desktop_widgets(&cfg.plugins).map(DesktopWidgetType::key).collect();
+            for id in ["prayer", "prayer-list"] {
+                let key = format!("{}/{id}", ids::INFO);
+                assert_eq!(keys.contains(&key), visible);
+                let card = r.make_desktop_widgets(&key).unwrap().remove(0);
+                assert_eq!(data_source(&card.kind), Some(prayer));
+            }
+            assert!(keys.contains(&format!("{}/fetch", ids::INFO)));
+        };
+        check(&cfg, false);
+        mandara_plugins::lifecycle::restore(&mut cfg, prayer, None);
+        check(&cfg, true);
+        mandara_plugins::lifecycle::remove(&mut cfg, prayer, prayer).unwrap();
+        check(&cfg, false);
+        mandara_plugins::lifecycle::restore(&mut cfg, prayer, None);
+        check(&cfg, true);
     }
 
     #[test]

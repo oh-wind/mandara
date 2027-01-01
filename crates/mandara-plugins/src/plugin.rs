@@ -558,6 +558,8 @@ pub struct DesktopWidgetType {
     pub description: String,
     /// A bundled Mandara icon.
     pub icon: String,
+    /// Optional second plugin needed by the widget, without changing saved keys.
+    pub requires: Option<&'static str>,
     /// Listed in the desktop's Add widget menu (the gallery lists them all).
     pub menu: bool,
     /// The widgets it adds (usually one), each placed by the caller.
@@ -570,14 +572,14 @@ pub struct DesktopWidgetType {
 
 impl DesktopWidgetType {
     pub fn new(plugin: &str, id: &str, name: &str, description: &str, icon: &str, make: impl Fn() -> Vec<mandara_config::desktop_widgets::DesktopWidget> + 'static) -> Self {
-        Self { plugin: plugin.into(), id: id.into(), name: name.into(), description: description.into(), icon: icon.into(), menu: false, make: Rc::new(make), styles: Vec::new() }
+        Self { plugin: plugin.into(), id: id.into(), name: name.into(), description: description.into(), icon: icon.into(), menu: false, requires: None, make: Rc::new(make), styles: Vec::new() }
     }
 
     /// A family of looks: one gallery entry that adds the first of
     /// `styles`; a placed widget can switch to any of them.
     pub fn family(plugin: &str, id: &str, name: &str, description: &str, icon: &str, styles: Vec<DesktopWidgetStyle>) -> Self {
         let make = styles.first().map_or_else(|| -> MakeWidgets { Rc::new(Vec::new) }, |s| s.make.clone());
-        Self { plugin: plugin.into(), id: id.into(), name: name.into(), description: description.into(), icon: icon.into(), menu: false, make, styles }
+        Self { plugin: plugin.into(), id: id.into(), name: name.into(), description: description.into(), icon: icon.into(), menu: false, requires: None, make, styles }
     }
 
     /// Also in the desktop's Add widget menu.
@@ -672,7 +674,9 @@ impl PluginRegistry {
 
     /// The desktop widget kinds of the plugins enabled under `config`.
     pub fn enabled_desktop_widgets<'a>(&'a self, config: &'a mandara_config::PluginsConfig) -> impl Iterator<Item = &'a DesktopWidgetType> {
-        self.widgets.iter().filter(move |w| self.is_enabled(&w.plugin, config))
+        self.widgets.iter().filter(move |w| {
+            self.is_enabled(&w.plugin, config) && w.requires.is_none_or(|id| self.is_enabled(id, config))
+        })
     }
 
     /// The desktop widget kind with `key` (`plugin/id`).

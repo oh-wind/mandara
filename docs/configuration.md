@@ -500,6 +500,13 @@ already scales them:
 | colours, glows and alphas | the theme's tokens, `*.opacity`, `bar.tint`, `style.backdrop_dim` |
 | the plugins' quick toasts | `panels.toast_ms` (they stay 65 % as long) |
 
+## Optional desktop content
+
+On the personal branch, the desktop gallery offers both prayer cards only
+while **Desktop info** and **Prayer times** are enabled. Turning either off
+hides placed cards without deleting their positions. Enable both to bring
+them back.
+
 ## Guard
 
 `crates/mandara-ui/tests/no_hardcoded.rs` scans the shell, Studio, greeter

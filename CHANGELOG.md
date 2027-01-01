@@ -6,6 +6,8 @@ About → What's new shows it too.
 
 ## Unreleased
 
+- Prayer cards now follow the Prayer times switch and keep their layout when hidden.
+
 - On Hyprland, keep typing as the pointer crosses the bar. The primary top
   bar can fill its reserved space when a window is maximized or a single
   tile fills the workspace. Hover over a workspace to pick a window by title.

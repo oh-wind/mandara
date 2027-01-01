@@ -79,7 +79,7 @@ For a conversation, [Local AI](docs/local-ai.md) connects to Ollama,
 llama.cpp, Jan, LM Studio, AnythingLLM or your own compatible server.
 
 **Personal Hyprland branch.** This fork adds [adaptive top bars and a
-workspace window picker](docs/configuration.md#hyprland-top-bar). Build the
+workspace window picker](docs/configuration.md#hyprland-top-bar) and [optional desktop content](docs/configuration.md#optional-desktop-content). Build the
 `personal` branch to use them. The official installer and update channel
 supply upstream builds. The `main` branch tracks upstream.
 
