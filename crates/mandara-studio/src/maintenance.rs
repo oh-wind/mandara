@@ -299,12 +299,49 @@ fn font_present(font: &Font, installed: &[String]) -> bool {
     font_present_in(font, installed, &fonts_dir())
 }
 
+/// Optional reading faces are also ordinary font choices. Keep a user's
+/// explicit selection even when the plugin that normally uses it is off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ReadingFonts {
+    scripture: bool,
+    hadith: bool,
+}
+
+impl ReadingFonts {
+    pub(crate) fn for_config(cfg: &ShellConfig) -> Self {
+        use mandara_ui::plugins::{hadith, jannah, quran};
+        let t = &cfg.typography;
+        let chosen = |family: &str| {
+            [&t.ui_font, &t.display_font, &t.arabic_font, &t.mono_font, &t.bar_font, &t.panels_font,
+             &t.studio_font, &t.lock_font, &t.lock_clock_font, &t.widgets_font]
+                .into_iter()
+                .chain(&t.fallback_fonts)
+                .any(|f| f.trim().eq_ignore_ascii_case(family))
+        };
+        Self {
+            scripture: cfg.plugins.opted_in(quran::ID) || cfg.plugins.opted_in(jannah::ID) || chosen("Amiri Quran"),
+            hadith: cfg.plugins.opted_in(hadith::ID) || chosen("Amiri"),
+        }
+    }
+
+    fn includes(self, family: &str) -> bool {
+        match family {
+            "Amiri Quran" => self.scripture,
+            "Amiri" => self.hadith,
+            _ => true,
+        }
+    }
+}
+
 /// Families not installed, given the system's font family names.
 pub fn missing_fonts(installed: &[String]) -> Vec<&'static Font> {
-    FONTS
-        .iter()
-        .filter(|f| !font_present(f, installed))
-        .collect()
+    missing_fonts_in(&Roots::user(), installed)
+}
+
+/// Diagnostics and repair must agree on which optional downloads to offer.
+fn missing_fonts_in(roots: &Roots, installed: &[String]) -> Vec<&'static Font> {
+    let reading = ReadingFonts::for_config(&config_in(roots));
+    FONTS.iter().filter(|f| reading.includes(f.family) && !font_present(f, installed)).collect()
 }
 
 /// The folders Maintenance works on: the user's XDG folders, or a
@@ -447,7 +484,7 @@ pub fn check_in(roots: &Roots, id: CheckId, installed_fonts: &[String]) -> Healt
         },
         CheckId::AppThemes => app_themes::check(roots),
         CheckId::Fonts => {
-            let missing = missing_fonts(installed_fonts);
+            let missing = missing_fonts_in(roots, installed_fonts);
             if missing.is_empty() {
                 Health::Ok(
                     t("Inter, Alexandria and CaskaydiaCove Nerd Font Mono are installed").into(),
@@ -621,7 +658,7 @@ pub fn fix_in(
             vec![cmd(&["theme", "export"])],
         )),
         CheckId::Fonts => {
-            let missing = missing_fonts(installed_fonts);
+            let missing = missing_fonts_in(roots, installed_fonts);
             let total: u64 = missing.iter().map(|f| f.size).sum();
             let dir = fonts_dir();
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -1189,6 +1226,23 @@ mod tests {
         assert!(!config_in(&roots).compositor.manage);
         write(&roots.config_file(), "not toml [");
         assert!(config_in(&roots).compositor.manage, "a broken file reads as the defaults");
+    }
+
+    #[test]
+    fn reading_fonts_follow_plugins_and_explicit_choices() {
+        let mut cfg = ShellConfig::default();
+        let needs = |cfg: &ShellConfig, family| ReadingFonts::for_config(cfg).includes(family);
+        assert!(needs(&cfg, "Alexandria"));
+        assert!(!needs(&cfg, "Amiri") && !needs(&cfg, "Amiri Quran"));
+        for (id, family) in [("quran", "Amiri Quran"), ("jannah", "Amiri Quran"), ("hadith", "Amiri")] {
+            cfg.plugins.enabled = vec![id.into()];
+            assert!(needs(&cfg, family));
+            cfg.plugins.removed.push(id.into());
+            assert!(!needs(&cfg, family));
+        }
+        cfg.typography.fallback_fonts.push("amiri quran".into());
+        assert!(needs(&cfg, "Amiri Quran"));
+        assert!(!needs(&cfg, "Amiri"));
     }
 
     #[test]

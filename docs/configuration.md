@@ -516,7 +516,9 @@ times, Jannah, Hadith or Qur'an individually. Removal hides a plugin from the
 bar designer and preserves its settings. Its own options appear in settings
 search when it is on. Maintenance offers the Hadith and Qur'an downloads
 only when their respective plugins are on. Removing a plugin leaves its
-downloaded files intact.
+downloaded files intact. Font checks and repairs include Amiri for Hadith
+and Amiri Quran for Jannah or Qur'an. Selecting either face in Typography
+also includes it, regardless of plugin state.
 
 For a 24-hour desktop with Monday first, the Gregorian calendar and Western
 digits, set `general.clock_24h = true`, `general.week_start = "monday"`,

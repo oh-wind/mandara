@@ -6,6 +6,8 @@ About → What's new shows it too.
 
 ## Unreleased
 
+- Maintenance skips optional reading fonts unless selected or needed by an active plugin.
+
 - Studio groups regional calendars and digits in Region & calendar. Optional
   plugin settings and book downloads appear when their plugins are on.
 

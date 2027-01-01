@@ -44,6 +44,7 @@ pub struct Maint {
     backups: Vec<PathBuf>,
     generation: u64,
     icons: Option<Option<String>>,
+    reading_fonts: m::ReadingFonts,
     /// The stop flag of the plugin's jobs, set (and replaced by a fresh
     /// one) when Maintenance goes off. Each job holds its session's flag,
     /// so one started before a quick off and on still stops.
@@ -484,10 +485,13 @@ impl StudioView {
         let on = maintenance_on(cx);
         let quran_on = on && download_enabled(mandara_ui::plugins::quran::ID, cx);
         if on {
-            let icons = mandara_ui::state::config(cx).read(cx).get().appearance.icon_theme.clone();
-            if self.maint.icons.as_ref() != Some(&icons) {
+            let cfg = mandara_ui::state::config(cx).read(cx).get();
+            let reading_fonts = m::ReadingFonts::for_config(cfg);
+            if self.maint.icons.as_ref() != Some(&cfg.appearance.icon_theme) || self.maint.reading_fonts != reading_fonts {
+                let icons = cfg.appearance.icon_theme.clone();
                 self.maint.invalidate();
                 self.maint.icons = Some(icons);
+                self.maint.reading_fonts = reading_fonts;
             }
             if self.maint.results.is_empty() && !self.maint.checking {
                 self.maint_refresh(cx);
