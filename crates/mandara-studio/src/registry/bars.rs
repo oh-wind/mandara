@@ -205,6 +205,10 @@ mod tests {
         assert_eq!(assigned.len(), settings.len());
         assert_eq!(BarsTab::for_path("/bar/panel_radius"), Some(BarsTab::Panels));
         assert_eq!(BarsTab::for_path("/sidebar/hover_reveal"), Some(BarsTab::Edges));
+        for path in ["/bar/edge_on_maximize", "/bar/edge_on_solo", "/bar/workspace_hover_list"] {
+            assert!(registry::by_path(path).is_some(), "{path}");
+            assert_eq!(BarsTab::for_path(path), Some(BarsTab::Behaviour));
+        }
         assert_eq!(BarsTab::for_path("/dock/enabled"), None);
     }
 
