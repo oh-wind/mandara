@@ -6,6 +6,10 @@ About → What's new shows it too.
 
 ## Unreleased
 
+- On Hyprland, keep typing as the pointer crosses the bar. The primary top
+  bar can fill its reserved space when a window is maximized or a single
+  tile fills the workspace. Hover over a workspace to pick a window by title.
+
 ## 0.85.0 — 2027-01-01
 
 Your desktop can look bolder now. Lists, tiles, icon badges, notifications and

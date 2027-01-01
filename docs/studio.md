@@ -105,6 +105,10 @@ it holds (your rules, folders, hooks, installed apps and plugins), in amber
 when something waits for you, such as plugin updates. A page builds and reads
 only the tab you have open.
 
+In this fork, **Bars → Behaviour → Hyprland** controls the
+[adaptive frame and workspace list](configuration.md#hyprland-top-bar)
+on the primary top bar.
+
 **Bars** has eight tabs. Items, Presets, Layout, Appearance and Behaviour are
 about one bar; Sidebars, Drop-down panels, and Edges & corners are about the
 whole desktop. **Items** is the

@@ -78,6 +78,11 @@ Your words stay on your computer. [Meet the AI Shell Agent](docs/command-agent.m
 For a conversation, [Local AI](docs/local-ai.md) connects to Ollama,
 llama.cpp, Jan, LM Studio, AnythingLLM or your own compatible server.
 
+**Personal Hyprland branch.** This fork adds [adaptive top bars and a
+workspace window picker](docs/configuration.md#hyprland-top-bar). Build the
+`personal` branch to use them. The official installer and update channel
+supply upstream builds. The `main` branch tracks upstream.
+
 ## One shell, many desktops
 
 A music corner, a quiet night sky or a bright place to work: start with a

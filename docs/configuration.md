@@ -1164,6 +1164,29 @@ Glass pills, the island, the micro pill and a floating frame leave nothing
 to join, so the sidebar floats there, `sidebar.look.margin` clear of the
 screen edges and the bar.
 
+### Hyprland top bar
+
+On the personal branch, select the primary top bar and open **Bars → Behaviour
+→ Hyprland** in Studio. All three switches default to on.
+
+- `edge_on_maximize` fills the reserved strip when a window is maximized.
+  True fullscreen still follows the normal fullscreen settings.
+- `edge_on_solo` applies the same look when a single tiled window covers
+  the work area. A floating dialog over that tile keeps the frame in place.
+  A workspace with only floating windows does not trigger this rule.
+- `workspace_hover_list` opens a scrollable list when you linger over a
+  workspace with at least two windows. Click a title to focus that window,
+  even on another workspace. Hovering leaves the keyboard with the current app.
+
+The frame uses the bar motion settings and returns to your saved layout
+without writing a new one. The list uses panel motion and the panel leave
+delay. The switches also work through the live configuration API.
+
+```sh
+mandara msg config get /bar/edge_on_solo
+mandara msg config set /bar/edge_on_solo false
+```
+
 ### Multiple bars (`[bars]`)
 
 A configuration can hold several bars, each a full set of the settings above
