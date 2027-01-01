@@ -36,6 +36,7 @@ use crate::kit::{reveal, tokens};
 use crate::plugins::dock::DockRoom;
 use crate::state::{ShellState, config, shell};
 
+mod workspace_peek;
 mod key_navigation;
 mod placement;
 mod side_bars;
@@ -252,6 +253,7 @@ pub struct ShellView {
     autohide: crate::bar::autohide::AutoHide,
     edge_reason: EdgeReason,
     edge_blend: SpringValue<f32>,
+    workspace_peek: workspace_peek::Peek,
     bar_shift: f32,
     /// The primary bar's layout length along its edge: a vertical bar stops
     /// between extra top/bottom bars.
@@ -829,7 +831,7 @@ impl ShellView {
             // An app can maximize without a focus change. A transient dialog
             // or a click on the bar must not reset the underlying layout.
             let reason = edge_reason(hub.read(cx), &this.monitor);
-            if this.edge_reason != reason {
+            if this.edge_reason != reason || this.workspace_peek.shown() {
                 this.edge_reason = reason;
                 cx.notify();
             }
@@ -933,6 +935,7 @@ impl ShellView {
             sidebar_cx: PanelCx::new(),
             edge_reason: initial_edge,
             edge_blend: SpringValue::new(0.0, spring),
+            workspace_peek: workspace_peek::Peek::new(),
             autohide: crate::bar::autohide::AutoHide::new(
                 monitor_for_autohide,
                 |v: &mut ShellView| &mut v.autohide,
@@ -2253,6 +2256,7 @@ impl ShellView {
             animating |= extra.autohide.step(dt);
         }
         animating |= self.step_sides(dt);
+        animating |= self.workspace_peek.step(dt, motion.panels);
         let _panel_motion = mandara_core::spring::MotionScope::new(
             mandara_config::motion::surface_speed(motion.panels),
         );
@@ -2918,8 +2922,8 @@ impl Render for ShellView {
         self.metrics = Metrics::on_output(&cfg, &self.monitor, crate::style::radius_scale());
         let adaptive = self.metrics.position == BarPosition::Top && match self.edge_reason {
             EdgeReason::Normal => false,
-            EdgeReason::Maximized => true,
-            EdgeReason::Solo => true,
+            EdgeReason::Maximized => cfg.bar().edge_on_maximize,
+            EdgeReason::Solo => cfg.bar().edge_on_solo,
         };
         self.edge_blend.set_target(if adaptive { 1.0 } else { 0.0 });
         fit_maximized_bar(&mut self.metrics, adaptive, cfg.bar().window_gap());
@@ -5513,6 +5517,10 @@ impl Render for ShellView {
             cx,
         ));
         root = root.children(crate::plugins::stash::shake_hook(&self.monitor, (0.0, 0.0)));
+
+        if let Some(list) = self.workspace_list(&cfg, &palette, panel_open || sidebar_up, window, cx) {
+            root = root.child(list);
+        }
 
         // Popups joined to the bar slide with it.
         if cfg.notifications.joined {

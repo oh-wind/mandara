@@ -1728,6 +1728,9 @@ pub struct BarConfig {
     pub center_align: crate::surfaces::BarCenterAlign,
     /// What separates neighbouring chips.
     pub separator: crate::surfaces::BarSeparator,
+    pub edge_on_maximize: bool,
+    pub edge_on_solo: bool,
+    pub workspace_hover_list: bool,
     /// Edge frame only: float the frame clear of the screen edges (edge and
     /// side gaps) with rounded corners instead of spanning the edge.
     pub floating_frame: bool,
@@ -1971,6 +1974,9 @@ impl Default for BarConfig {
             icon_scale: 1.0,
             center_align: crate::surfaces::BarCenterAlign::Screen,
             separator: crate::surfaces::BarSeparator::None,
+            edge_on_maximize: true,
+            edge_on_solo: true,
+            workspace_hover_list: true,
             floating_frame: false,
             compact_height: surfaces::defaults::BAR_COMPACT_HEIGHT_PX,
             notch_width: surfaces::defaults::BAR_NOTCH_WIDTH,

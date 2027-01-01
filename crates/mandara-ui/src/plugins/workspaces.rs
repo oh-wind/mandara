@@ -1211,7 +1211,13 @@ fn tag_actions(
     id: u32,
 ) -> gpui::Stateful<gpui::Div> {
     let (m1, m2, m3) = (monitor.clone(), monitor.clone(), monitor.clone());
-    el.on_click(move |_, _, cx| {
+    let output = monitor.clone();
+    el.on_hover(move |over, window, cx| {
+        if let Some(view) = crate::floating::shell_view(&output, cx) {
+            view.update(cx, |view, cx| view.workspace_hover(id, *over, window, cx));
+        }
+    })
+    .on_click(move |_, _, cx| {
         let _ = dispatch(cx, |b| b.select_primary(&m1, id));
     })
     .on_mouse_down(MouseButton::Right, move |_, _, cx| {
