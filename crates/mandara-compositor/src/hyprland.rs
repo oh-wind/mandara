@@ -179,6 +179,7 @@ impl HyprClient {
             }),
             focused,
             floating: self.floating,
+            maximized: self.fullscreen.as_i64() == Some(1),
             fullscreen: self.fullscreen.as_bool().unwrap_or(false) || self.fullscreen.as_i64().unwrap_or(0) > 0,
             minimized: false,
             geometry: match (self.at, self.size) {
@@ -645,6 +646,18 @@ mod tests {
             client.client(false, &[]).monitor.is_empty(),
             "a disconnected output must not look like a connector name"
         );
+    }
+
+    #[test]
+    fn explicit_maximized_is_distinct_from_fullscreen() {
+        for (mode, expected) in [(0, false), (1, true), (2, false), (3, false)] {
+            let c: HyprClient = serde_json::from_value(serde_json::json!({
+                "address": "0x3", "fullscreen": mode,
+            })).unwrap();
+            let info = c.client(false, &[]);
+            assert_eq!(info.maximized, expected);
+            assert_eq!(info.fullscreen, mode != 0);
+        }
     }
 
     #[test]

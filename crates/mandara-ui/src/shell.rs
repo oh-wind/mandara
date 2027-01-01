@@ -250,6 +250,7 @@ pub struct ShellView {
     sidebar_cx: PanelCx,
     /// Bar auto-hide / per-output visibility, and this frame's bar shift.
     autohide: crate::bar::autohide::AutoHide,
+    maximized_on_output: bool,
     bar_shift: f32,
     /// The primary bar's layout length along its edge: a vertical bar stops
     /// between extra top/bottom bars.
@@ -820,9 +821,17 @@ impl ShellView {
         // The last *window* that had focus. "No client focused" (our own
         // surface took focus) is never stored, so focus returning to the
         // same window after a click on Mandara is not a change.
+        let maximized_on_output = has_maximized_window(hub.read(cx), &monitor);
         let mut last_window = hub.read(cx).focused.as_ref().map(|c| c.id);
         // (Notification popups live on their own surface: `crate::toasts`.)
         cx.observe(&hub, move |this: &mut Self, hub, cx| {
+            // An app can maximize without a focus change. A transient dialog
+            // or a click on the bar must not reset the underlying layout.
+            let maximized = has_maximized_window(hub.read(cx), &this.monitor);
+            if this.maximized_on_output != maximized {
+                this.maximized_on_output = maximized;
+                cx.notify();
+            }
             let Some(focus) = hub.read(cx).focused.as_ref().map(|c| c.id) else { return };
             tracing::debug!(target: "mandara::dismiss", "focused client {focus} (last window {last_window:?})");
             if Some(focus) == last_window {
@@ -921,6 +930,7 @@ impl ShellView {
             keys_for: (None, false),
             menu_anchor: 0.0,
             sidebar_cx: PanelCx::new(),
+            maximized_on_output,
             autohide: crate::bar::autohide::AutoHide::new(
                 monitor_for_autohide,
                 |v: &mut ShellView| &mut v.autohide,
@@ -2812,6 +2822,29 @@ fn place(b: Bounds<Pixels>) -> gpui::Div {
         .h(b.size.height)
 }
 
+fn has_maximized_window(hub: &crate::hub::Hub, monitor: &str) -> bool {
+    let Some(nav) = hub.navigation.get(monitor) else { return false };
+    hub.clients.iter().any(|c| {
+        c.maximized && !c.minimized && !c.on_special && c.monitor == monitor
+            && nav.contains_active(&c.tags)
+    })
+}
+
+// Fill the band's existing reservation, including a floating bar's inset.
+// No configuration writes or second window resize when the bar changes.
+fn fit_maximized_bar(metrics: &mut Metrics, maximized: bool, gap: f32) {
+    if maximized && metrics.position == BarPosition::Top {
+        let band = metrics.bar_far_edge() + gap;
+        metrics.item_inset += (band - metrics.height) / 2.0;
+        metrics.height = band;
+        metrics.layout = BarLayout::MinimalEdge;
+        metrics.floating_frame = false;
+        metrics.flare = 0.0;
+        metrics.frame_strips = 0.0;
+        metrics.accent_line = false;
+    }
+}
+
 impl Render for ShellView {
     /// Compose this output's shell surfaces and keep their animated layout and input regions in sync.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2867,6 +2900,7 @@ impl Render for ShellView {
         // Resolved once per frame: geometry, radii (global roundness) and
         // the panel / sidebar springs follow Studio edits immediately.
         self.metrics = Metrics::on_output(&cfg, &self.monitor, crate::style::radius_scale());
+        fit_maximized_bar(&mut self.metrics, self.maximized_on_output, cfg.bar().window_gap());
         self.capsule_ids.clone_from(&cfg.bar().item_capsule);
         let (panel_spring, panel_custom) = spring_for(PANEL_SPRING, &cfg.panels.spring);
         self.panel.set_config(panel_spring);
@@ -5800,6 +5834,51 @@ fn panel_opacity(base: f32, opacity: f32, over_sidebar: bool) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn maximized_bar_uses_the_whole_reserved_band_without_changing_settings() {
+        for layout in BarLayout::ALL {
+            let mut cfg = ShellConfig::default();
+            cfg.bar_mut().position = BarPosition::Top;
+            cfg.bar_mut().layout = layout;
+            let original = Metrics::on_output(&cfg, "DP-1", 1.0);
+            let mut m = original;
+            fit_maximized_bar(&mut m, false, 0.0);
+            assert_eq!(m, original);
+            let height = original.bar_far_edge();
+            fit_maximized_bar(&mut m, true, 0.0);
+            assert_eq!(m.layout, BarLayout::MinimalEdge);
+            assert_eq!(m.frame(1920.0), rect(0.0, 0.0, 1920.0, height));
+            assert_eq!((m.flare, m.frame_strips), (0.0, 0.0));
+            assert_eq!(cfg.bar().layout, layout);
+        }
+    }
+
+    #[test]
+    fn maximized_bar_tracks_visibility_not_keyboard_focus() {
+        use mandara_compositor::{ClientInfo, NavigationModel, WorkspaceStatus};
+        let mut hub = crate::hub::Hub::default();
+        hub.navigation.insert("DP-1".into(), NavigationModel::Workspaces {
+            workspaces: vec![WorkspaceStatus {
+                id: 2, name: "2".into(), active: true, occupied: true, urgent: false, layout: String::new(),
+            }],
+        });
+        hub.clients.push(ClientInfo {
+            monitor: "DP-1".into(), tags: vec![2], focused: false, ..Default::default()
+        });
+        assert!(!has_maximized_window(&hub, "DP-1"));
+        hub.clients[0].maximized = true;
+        assert!(has_maximized_window(&hub, "DP-1"));
+        assert!(!has_maximized_window(&hub, "HDMI-A-1"));
+        hub.clients[0].tags = vec![1];
+        assert!(!has_maximized_window(&hub, "DP-1"));
+        hub.clients[0].tags = vec![2];
+        hub.clients[0].on_special = true;
+        assert!(!has_maximized_window(&hub, "DP-1"));
+        hub.clients[0].on_special = false;
+        hub.clients[0].minimized = true;
+        assert!(!has_maximized_window(&hub, "DP-1"));
+    }
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
         Bounds { origin: point(px(x), px(y)), size: size(px(w), px(h)) }

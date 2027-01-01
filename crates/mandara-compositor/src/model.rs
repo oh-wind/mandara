@@ -146,6 +146,10 @@ pub struct ClientInfo {
     pub focused: bool,
     pub floating: bool,
     pub fullscreen: bool,
+    /// Explicit maximization as reported by Hyprland. Keep the existing
+    /// fullscreen semantics and public IPC representation unchanged.
+    #[serde(skip)]
+    pub maximized: bool,
     /// The compositor reports this window as minimized, not covering its output.
     #[serde(default)]
     pub minimized: bool,
