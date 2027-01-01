@@ -387,7 +387,8 @@ fn shell_layer(over_fullscreen: bool, software_dimming: bool) -> gpui::layer_she
 
 fn open(spec: Spec, wallpaper: bool, cx: &mut App) -> Option<SurfaceSet> {
     let (w, h) = spec.size;
-    let mut main = LayerSurfaceSpec::shell(size(px(w), px(h)), spec.display);
+    let mut main = LayerSurfaceSpec::shell(size(px(w), px(h)), spec.display)
+        .with_keyboard(mandara_ui::shell::idle_bar_keyboard());
     let store = mandara_ui::state::config(cx);
     let cfg = store.read(cx);
     main.layer = shell_layer(

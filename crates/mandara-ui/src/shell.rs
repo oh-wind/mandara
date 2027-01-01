@@ -113,6 +113,17 @@ fn leave_recheck_wait(delay: Duration) -> Duration {
     delay.max(LEAVE_POLL_FLOOR)
 }
 
+/// Used both at map time and after dismissing an interactive panel.
+/// Hyprland can focus an on-demand layer on pointer entry alone.
+pub fn idle_bar_keyboard() -> gpui::layer_shell::KeyboardInteractivity {
+    use gpui::layer_shell::KeyboardInteractivity;
+    if mandara_compositor::detected() == Some(mandara_compositor::CompositorKind::Hyprland) {
+        KeyboardInteractivity::None
+    } else {
+        KeyboardInteractivity::OnDemand
+    }
+}
+
 pub struct ShellView {
     config: Entity<ConfigStore>,
     shell: Entity<ShellState>,
@@ -123,7 +134,9 @@ pub struct ShellView {
     focus: FocusHandle,
     /// The bar normally receives keys only after a click.
     keyboard_exclusive: bool,
-    /// Switching back to on-demand can itself cause a keyboard leave.
+    /// A press inside a pinned control only lasts until the pointer leaves it.
+    pinned_press: bool,
+    /// Returning to the idle mode can itself cause a keyboard leave.
     keyboard_release: crate::dismiss::FocusSettle,
     clock: FrameClock,
     surface: (f32, f32),
@@ -844,6 +857,7 @@ impl ShellView {
             blur: BlurRegistry::new(),
             focus: cx.focus_handle(),
             keyboard_exclusive: false,
+            pinned_press: false,
             keyboard_release: Default::default(),
             clock: FrameClock::new(),
             surface,
@@ -2910,10 +2924,25 @@ impl Render for ShellView {
         // GPUI focus routes keys inside this window. A compositor shortcut
         // also needs Wayland to send the keys here in the first place.
         let shell = self.shell.read(cx);
-        let exclusive = shell.panel_types_on(&self.monitor)
-            && shell.panel.as_deref().is_some_and(|id| self.shown_rect(id).is_some());
+        use gpui::layer_shell::KeyboardInteractivity;
+        let idle = idle_bar_keyboard();
+        let panel_shown = shell.panel_on(&self.monitor).is_some_and(|id| self.shown_rect(id).is_some());
+        let exclusive = if idle == KeyboardInteractivity::None {
+            // Pinned views have no click-outside catcher. Never hold the
+            // keyboard over an application, even after editing a pinned view.
+            self.pinned_press = self.pinned_press
+                && !(shell.launcher_open || shell.session_open || shell.wallpaper_open)
+                && ((panel_shown && shell.panel_pinned && self.pointer_on_panel(window))
+                    || (sidebar_up && cfg.sidebar.pinned() && self.pointer_on_sidebar(window)));
+            self.pinned_press || shell.explicit_bar_keys_on(
+                &self.monitor,
+                panel_shown,
+                sidebar_up && !cfg.sidebar.pinned(),
+            )
+        } else {
+            shell.panel_types_on(&self.monitor) && panel_shown
+        };
         if self.keyboard_exclusive != exclusive {
-            use gpui::layer_shell::KeyboardInteractivity;
             self.keyboard_exclusive = exclusive;
             window.set_layer_keyboard_interactivity(if exclusive {
                 KeyboardInteractivity::Exclusive
@@ -2921,7 +2950,7 @@ impl Render for ShellView {
                 if window.is_window_active() {
                     self.keyboard_release.changed(Instant::now());
                 }
-                KeyboardInteractivity::OnDemand
+                idle
             });
         }
         // An attached launcher can grow out of its bar button: say where
@@ -3928,6 +3957,10 @@ impl Render for ShellView {
                     // shrinking under it (e.g. clearing notifications).
                     .capture_any_mouse_down(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
                         this.cancel_leave();
+                        if config(cx).read(cx).get().sidebar.pinned() {
+                            this.pinned_press = true;
+                            cx.notify();
+                        }
                         if !this.shell.read(cx).sidebar_open {
                             this.shell.update(cx, |s, cx| s.set_sidebar(true, cx));
                         }
@@ -4829,7 +4862,13 @@ impl Render for ShellView {
                     .when(p_attached && !p_vertical && p_bottom, |el| el.rounded_t(px(panel_radius)))
                     .when(!p_attached, |el| el.rounded(px(panel_radius)))
                     .track_focus(&self.focus)
-                    .capture_any_mouse_down(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.commit_panel(cx)))
+                    .capture_any_mouse_down(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
+                        if this.shell.read(cx).panel_pinned {
+                            this.pinned_press = true;
+                            cx.notify();
+                        }
+                        this.commit_panel(cx);
+                    }))
                     .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                         // GPUI re-tests hover on repaint against the last pointer position, stale once the pointer left the surface.
                         if *hovered && !window.is_window_hovered() {

@@ -238,10 +238,26 @@ impl ShellState {
         self.panel_keys
             && !self.panel_pinned
             && self.panel.is_some()
-            && self.panel_output.as_ref()
-                .or_else(|| self.bars.first())
-                // (Two displays may both have no name yet.)
-                .is_some_and(|owner| !owner.is_empty() && owner.eq_ignore_ascii_case(output))
+            && self.owns_keyboard(self.panel_output.as_deref(), output)
+    }
+
+    fn owns_keyboard(&self, opened: Option<&str>, output: &str) -> bool {
+        opened.or_else(|| self.bars.first().map(String::as_str))
+            // Two displays may both have no name yet.
+            .is_some_and(|owner| !owner.is_empty() && owner.eq_ignore_ascii_case(output))
+    }
+
+    /// On Hyprland a pointer entering an on-demand layer can take focus.
+    /// Only an explicitly opened surface needs the keyboard. Hover previews
+    /// stay passive until a press promotes them to a panel or sidebar.
+    pub(crate) fn explicit_bar_keys_on(&self, output: &str, panel_shown: bool, sidebar_unpinned: bool) -> bool {
+        if self.launcher_open || self.session_open || self.wallpaper_open {
+            return false;
+        }
+        if self.panel.is_some() && !self.panel_pinned && !self.panel_peeks() {
+            return panel_shown && self.owns_keyboard(self.panel_output.as_deref(), output);
+        }
+        sidebar_unpinned && self.sidebar_open && self.owns_keyboard(self.sidebar_output.as_deref(), output)
     }
 
     /// A command asked for the open panel, which may have been open already:
@@ -1489,6 +1505,32 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
         // Turning a part of it down is no different.
         assert!(!Delivery::Partial { applied: vec!["bar".into()], declined: vec!["theme".into()] }.whole());
+    }
+
+    #[test]
+    fn hyprland_bar_ignores_hover_and_releases_keys_when_pinned_or_covered() {
+        let mut s = ShellState { bars: vec!["DP-1".into(), "DP-2".into()], ..Default::default() };
+        assert!(!s.explicit_bar_keys_on("DP-1", false, true));
+        s.sidebar_hover = true;
+        assert!(!s.explicit_bar_keys_on("DP-1", false, true));
+        s.sidebar_open = true;
+        assert!(s.explicit_bar_keys_on("DP-1", false, true));
+        assert!(!s.explicit_bar_keys_on("DP-1", false, false));
+        assert!(!s.explicit_bar_keys_on("DP-2", false, true));
+        s.sidebar_open = false;
+        s.panel = Some("clipboard".into());
+        s.panel_output = Some("DP-2".into());
+        s.panel_peek = true;
+        assert!(!s.explicit_bar_keys_on("DP-2", true, true));
+        s.panel_peek = false;
+        assert!(s.explicit_bar_keys_on("dp-2", true, true));
+        assert!(!s.explicit_bar_keys_on("DP-1", true, true));
+        assert!(!s.explicit_bar_keys_on("DP-2", false, true));
+        s.launcher_open = true;
+        assert!(!s.explicit_bar_keys_on("DP-2", true, true));
+        s.launcher_open = false;
+        s.panel_pinned = true;
+        assert!(!s.explicit_bar_keys_on("DP-2", true, true));
     }
 
     /// #22: a panel or the sidebar opened on one monitor shows on that
