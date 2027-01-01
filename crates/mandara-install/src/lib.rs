@@ -17,12 +17,14 @@
 //! * [`index`] — package databases: missing ones found before installing,
 //!   and how each manager brings them up to date;
 //! * [`compositors`] — the compositors Mandara runs on and their packages,
-//!   offered when none is installed;
+//!   offered when none is installed; without one the installer stops before
+//!   it changes anything;
 //! * [`plasma`] — Plasma's login session, which KWin's own package lacks;
 //! * [`image`] — image-based (immutable) systems: detection, and the
 //!   tool that adds packages to the next image;
 //! * [`installer`] — the flows, against a [`host::Host`] so tests (and
 //!   `--dry-run`) change nothing;
+//! * [`http`] — the HTTPS settings every download in Mandara starts from;
 //! * `tui` — the wordmark and the arrow-key setup screen.
 
 pub mod args;
@@ -30,6 +32,7 @@ pub mod compositors;
 pub mod family;
 pub mod files;
 pub mod host;
+pub mod http;
 pub mod image;
 pub mod index;
 pub mod installer;
@@ -43,22 +46,23 @@ mod tui;
 pub use args::{InstallArgs, UninstallArgs};
 pub use family::Family;
 pub use image::ImageSystem;
-pub use installer::{Facts, Installer, LoginProbe};
+pub use installer::{Facts, Installer, LoginProbe, LoginRemoval};
 pub use pkg::{PackageManager, Privilege};
 
 use host::SystemHost;
 
-/// `mandara install`.
-pub fn install(args: InstallArgs, probe: &dyn LoginProbe) -> Result<(), String> {
+/// `mandara install`. `running` names the supported compositor of this
+/// session, if it is one.
+pub fn install(args: InstallArgs, probe: &dyn LoginProbe, running: Option<&str>) -> Result<(), String> {
     let mut host = SystemHost::new();
-    let facts = Facts::detect(&host, args.repo.as_deref());
+    let facts = Facts::detect(&host, args.repo.as_deref(), running);
     Installer::new(&mut host, probe, facts, args).install()
 }
 
 /// `mandara uninstall`.
 pub fn uninstall(args: UninstallArgs, probe: &dyn LoginProbe) -> Result<(), String> {
     let mut host = SystemHost::new();
-    let facts = Facts::detect(&host, None);
-    let args = InstallArgs { prefix: args.prefix, dry_run: args.dry_run, uninstall: true, ..Default::default() };
+    let facts = Facts::detect(&host, None, None);
+    let args = InstallArgs { prefix: args.prefix, dry_run: args.dry_run, no_greeter: args.keep_login_screen, uninstall: true, ..Default::default() };
     Installer::new(&mut host, probe, facts, args).uninstall()
 }

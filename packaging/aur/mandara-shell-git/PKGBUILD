@@ -3,12 +3,12 @@
 pkgname=mandara-shell-git
 pkgver=0.1.0.r0.g0000000
 pkgrel=1
-pkgdesc="GPU-accelerated, design-first desktop shell for fifteen Wayland compositors, written in Rust"
+pkgdesc="GPU-accelerated, design-first desktop shell for sixteen Wayland compositors, written in Rust"
 arch=('x86_64' 'aarch64')
 url="https://github.com/theHamdiz/mandara"
 license=('GPL-3.0-or-later')
 depends=('fontconfig' 'freetype2' 'gcc-libs' 'glibc' 'libxkbcommon' 'pam' 'vulkan-icd-loader' 'wayland')
-makedepends=('cargo' 'git' 'pkgconf')
+makedepends=('cargo' 'git' 'nasm' 'pkgconf')
 optdepends=('xdg-desktop-portal: open links and follow the system appearance'
             'pipewire-pulse: sound controls, per-app volume and the visualizer'
             'pipewire-audio: the equalizer plugin (filter-chain)'
@@ -76,6 +76,8 @@ package() {
   install -Dm644 packaging/org.mandara.studio.desktop -t "$pkgdir/usr/share/applications/"
   install -Dm644 packaging/org.mandara.studio.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps/"
   install -Dm644 packaging/pam/mandara-lock "$pkgdir/etc/pam.d/mandara-lock"
+  # Removing the package brings back the login screen used before.
+  install -Dm644 packaging/arch/mandara-login.hook -t "$pkgdir/usr/share/libalpm/hooks/"
   install -d "$pkgdir/usr/share/mandara/locales"
   cp -r --no-preserve=ownership target/langpacks/. "$pkgdir/usr/share/mandara/locales/"
   install -Dm644 README.md PLUGINS.md -t "$pkgdir/usr/share/doc/$pkgname/"

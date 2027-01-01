@@ -6,6 +6,485 @@ About → What's new shows it too.
 
 ## Unreleased
 
+## 0.85.0 — 2027-01-01
+
+Your desktop can look bolder now. Lists, tiles, icon badges, notifications and
+on-screen displays each have new designs to pick in Studio, and the look maker
+knows how to put them together. Nothing changes until you pick one. Uninstalling
+Mandara gives you your old login screen back. On Plasma, monitor brightness works
+with HDR on, and your bars stay where they are when you peek at the desktop.
+
+### New
+
+- **Lists that read as one block.** Studio → Themes → Components → Lists joins the
+  rows of the lists in panels into one rounded block, or gives each row a plate
+  of its own.
+- **Shapes behind icons.** *Icon badges* puts the icons in panels, rows, tiles and
+  notifications on a circle, cookie, flower, sun, arch and more. *Mixed* gives
+  every icon a shape and a color it always keeps.
+- **Tiles that change shape.** Quick settings tiles can be pills while off and
+  square off as they go on.
+- **An on-screen display that fills up.** With the *Filled* design the card itself
+  is the level, with a large number on it. Its edge is a wave when your progress
+  bars are wavy.
+- **Notifications with a header strip.** The app and the time sit on a colored
+  strip above the text, and urgent ones stand out at once.
+- **Ripples.** Buttons, tiles and rows can answer a press with a wave that spreads
+  from your pointer.
+- **Large titles and numbers your way.** Typography has a weight and a size just
+  for them.
+- **A bold tonal art style** in the look maker brings all of this together, and
+  other styles now and then borrow a piece. The *Tonal* components preset sets
+  the same shapes in one click, and *Expressive* is a new motion preset.
+
+### Improved
+
+- **Three levels of contrast.** Contrast is now standard, medium or high. If you
+  had high contrast on, it stays on.
+- **Three more ways to color from your wallpaper:** Neutral, Content and Rainbow.
+
+### Fixed
+
+- **Uninstalling Mandara brings your old login screen back.** If Mandara Login
+  was your login screen, uninstalling left it behind, and removing a package
+  could leave no working login screen at all. Now the one you used before (SDDM,
+  GDM, LightDM, another greetd greeter or the text login) comes back first. If
+  it isn't installed any more, another one you have takes over. The `.deb`,
+  `.rpm` and Arch packages do the same when you remove them; restart afterwards
+  instead of logging out. Want to keep Mandara Login? Use
+  `mandara uninstall --keep-login-screen`.
+- **Brightness works with HDR on Plasma.** Many monitors ignore brightness
+  commands while HDR is on, so Mandara's slider and keys did nothing there. On
+  Plasma, Mandara now asks Plasma to change the brightness of your monitors,
+  which works with HDR on or off and keeps both in step. It also works without
+  adding yourself to the `i2c` group. Thanks to @kamikaze211 for the report.
+- **Plasma's brightness keys show Mandara's pill.** Changing a monitor's
+  brightness with Plasma's own keys or settings showed nothing, because Mandara
+  turns Plasma's pill off. Mandara now shows its own, and its slider follows.
+- **Bars and the dock stay when you peek at the desktop on Plasma.** Plasma hid
+  them with your windows, because it didn't know they were panels. Now it does.
+  Thanks to @kamikaze211 for the report.
+
+## 0.84.0 — 2027-01-01
+
+The installer now makes sure Mandara can run on your system before it changes
+anything.
+
+### Improved
+
+- **The installer checks for a compositor first.** Mandara needs a Wayland
+  compositor it supports. If you have none, the installer now tells you before
+  touching your system and offers to install one from your distribution. If
+  you'd rather do that yourself, it stops with nothing changed and shows the
+  command to run. It also notices a compositor that can't work, such as River
+  0.4 or KWin without Plasma's login session. To install Mandara first and add a
+  compositor later, use `--without-compositor`.
+- **It tells you where to go next.** Installing from GNOME, Cinnamon or another
+  desktop Mandara can't run on? The last line now says which session to choose on
+  your login screen, instead of a command that wouldn't work there.
+
+## 0.83.0 — 2026-12-31
+
+Community plugins can now control anything the shell can do with a command, and
+you decide, one part of the shell at a time, which of them may.
+
+### New
+
+- **Community plugins can control the whole shell.** Anything Mandara can do with
+  a command is now open to plugin makers: volume, displays, Wi-Fi, Bluetooth,
+  bars, looks, windows, apps, power, notes and more. You stay in charge: each
+  part of the shell is its own permission in Studio, off until you switch it on.
+  Before a plugin turns off the computer, installs or removes software, runs a
+  program, opens files or goes to a web address it picked, Mandara shows you the
+  exact command and asks, every time. Passwords, permissions, other plugins and
+  Mandara's settings file stay out of reach.
+- **Plugin makers can see what each command needs.** `mandara commands --json`
+  names the permission and how careful Mandara is with it, and live states such
+  as the volume or the open windows arrive as they change. The new Quick
+  controls example, a volume slider with switches for a bar or a side bar, shows
+  how it all fits together. The website has a section on building plugins, and
+  one file for AI agents, [mandara.sh/llms-full.txt](https://mandara.sh/llms-full.txt),
+  holds every guide, the plugin interface and that example.
+
+## 0.82.0 — 2026-12-31
+
+The lock screen can open with your fingerprint, and community plugins can be
+real controls on any bar: sliders, scrolling and switches, for the night light
+too, with your permission. Your displays come back the way you set them up on
+labwc and other compositors that don't remember them, panels stay tidy in the
+looks you generate, and the shelf shared with file managers copes with drives
+that don't answer.
+
+### New
+
+- **Community plugins can put controls on any bar.** A plugin's bar item can now
+  hold a slider, upright on a side bar, and change a value as you scroll over
+  it. It knows which way its bar runs and how much room it has, so one plugin
+  fits the top bar, a side bar and the sidebar.
+- **Plugins can switch the night light and set its warmth**, if you grant them
+  the night light setting, so a bar item for it is possible. Your place and the
+  apps that pause it stay private.
+- **Unlock with your fingerprint.** The lock screen can show a fingerprint first:
+  its glass lines fill with your accent colours, like liquid, when it knows your
+  finger, and with red when it doesn't. A button under it switches to the
+  password and back, and a typed password no longer waits for the reader. NixOS
+  sets it up when fprintd is on; elsewhere it takes one small PAM file,
+  described in the lock screen guide. Thanks to @joskiiiiki.
+
+### Improved
+
+- **Long lists in community plugins show a scrollbar**, in their panels and
+  sidebar cards.
+- **The Network panel on a low screen** shortens the list of networks first, down
+  to three rows, before everything scrolls. Rows use their whole width again, and
+  make room for a scrollbar only while there is one.
+- **One file that can't be reached no longer holds back the others.** When a
+  file manager puts files on your shelf or renames them, each file is answered
+  for by itself: one on a network share whose server is gone waits, the rest
+  are on the shelf at once.
+
+### Fixed
+
+- **Your display settings return with the monitor** on labwc, River, dwl and the
+  other compositors that keep none themselves: after waking from suspend, or when
+  you plug a monitor in again, it gets the mode, place and scale you saved in
+  Studio, and one you switched off goes off again. Unplug the only one that's on
+  and another comes on.
+- **The Volume panel no longer goes blank at 100%** on a slim side bar. "100%"
+  was a little too wide for the bar, which hid the item and emptied the panel
+  hanging from it. Figures on a side bar now fit it, and an open panel stays as
+  it is whatever happens to its item.
+- **The main menu's switches line up with the cards beside them** in every theme
+  and look. Larger corners, outlines and some fonts made the cards taller than
+  the switches.
+- **The clipboard's search field** and the radio's station fields draw one frame
+  in every text field design, with the icon and the text inside it.
+- **The System panel fits its cards** with every font: the processor's speed and
+  temperature sit beside the load instead of running into the edge, narrow graphs
+  end inside their box, and *All processes* lines up with the rest.
+- **The battery level shows on side bars**, under the battery instead of beside
+  it.
+- **Saved displays are put back at login even while the monitors are still
+  starting up.** Mandara tried once and gave up if they changed meanwhile.
+- **The lock screen shows your profile picture** when it's a `~/.face` file, as
+  the menu already did. Thanks to @ZeLzzzz.
+
+### Under the hood
+
+- [The shelf on the bus](docs/plugins.md#the-shelf-on-the-bus) is called
+  `sh.mandara.Shelf1` now, `Add` and `Moved` answer for each file, and `List`
+  says when there are more files than it lists and leaves room for details to
+  come. No released file manager used the old name.
+
+## 0.81.1 — 2026-12-31
+
+The changes in this release, taken from its commit history.
+
+### Changes
+
+- Keep row controls clear of both scrollbar lanes.
+- Separate nested scrollbar lanes and drop the fixed panel cap.
+- Use is_multiple_of in veil test for clippy.
+- Virtualize nearby network rows with uniform_list.
+- Scroll all nearby networks under a fixed panel header.
+
+## 0.81.0 — 2026-12-31
+
+The dock's glass can blur what's behind it, like the bar's, and the launcher's
+grid can open on your pinned apps, which you can now drag into order. Logging
+out brings SDDM's login screen back. Every nearby Wi-Fi network stays reachable
+in the Network panel.
+
+### New
+
+- **Blur behind the dock.** Studio → Dock has a switch for it next to the glass
+  opacity, off until you turn it on, so a see-through dock can match a
+  see-through bar. Your compositor draws the blur; where it can't, Studio says
+  so.
+- **The launcher's grid can open on your pinned apps.** Pick it with *First
+  page* in Studio → Launcher → Results. Typing still searches every app. To
+  pin an app, right-click it and choose *Pin in Launcher*.
+- **Drag pinned apps into your own order.** While nothing is typed, drop one on
+  another in the launcher's grid or list and it takes that place.
+
+### Fixed
+
+- **Long text in a field follows what you type.** Studio's fields, and every
+  other one-line field, cut off a long list at the edge, so you typed out of
+  sight. The text now moves with the cursor.
+- **Logging out of KDE Plasma no longer ends on a black screen.** Mandara's *Log
+  out* now does what Plasma's own does: apps can ask about unsaved work, and
+  SDDM's login screen comes back.
+- **SDDM's login screen comes back after logging out of the other compositors
+  too**, such as labwc or River, and COSMIC logs out as its own menu does.
+- **The Network panel reaches every nearby Wi-Fi network.** The header and
+  connection card stay fixed while the list shows as many rows as `Networks
+  shown` sets and scrolls to the last network, however many access points are
+  around, instead of stopping early or clipping rows past the panel edge. Only
+  the rows in view are built, so a crowded place stays light.
+
+## 0.80.0 — 2026-12-31
+
+The desktop's shelves and the shelf in Skwir, Mandara's Files app, are one.
+
+### New
+
+- **One shelf for the desktop and Files.** With Stash on, its floating shelves
+  and Skwir's shelf hold the same files: drop a file on either and it's on both,
+  take it off either and it's gone from both, and a file you rename in Files
+  stays on the shelf. It works from Skwir's next version on; *Open in Files* in
+  a shelf's menu shows it there. Other file managers can join in:
+  [The shelf on the bus](docs/plugins.md#the-shelf-on-the-bus).
+
+### Improved
+
+- **Show in folder on a shelf selects the file** instead of only opening its
+  folder.
+
+### Fixed
+
+- **A file with an unusual name no longer keeps Stash from saving.** One shelved
+  file whose name isn't valid text could lose every shelf at the next start.
+- **A shelf's shadow fades out** on light windows instead of ending in a faint
+  square.
+- **Menus on a low shelf scroll,** so their last entries can be reached.
+
+## 0.79.0 — 2026-12-31
+
+Mandara and Skwir, its Files app, keep one list of the apps you install.
+
+### Improved
+
+- **Apps installed from Skwir are Mandara's too.** Mandara and Skwir now share
+  the list of apps installed from files, so whichever one you install an app
+  with, the other shows it and removes exactly its files. Apps Skwir installed
+  before you had Mandara are listed as well, with a Skwir badge.
+
+### Fixed
+
+- **A damaged list of installed apps is never replaced.** When Mandara can't
+  read the list, it now says so and leaves the file alone. Nothing in it is
+  lost, and nothing is installed that Mandara couldn't remove again later.
+- **A portable app's file names can't change its launcher entry.** A line break
+  hidden in a name inside the archive is no longer copied into the entry.
+
+## 0.78.2 — 2026-12-31
+
+Every built-in plugin was gone through, line by line, to do less work: the bar,
+its panels, the sidebar and the desktop now draw only what changed. Video
+wallpapers and screen recordings use what your processor is best at, and updates
+bring the build that fits it.
+
+### Improved
+
+- **The bar and its panels are lighter on your processor.** Going through the
+  bar, every default panel, the sidebar and the launcher now takes 29% less
+  processor time for drawing and 36% fewer memory requests, and the bar by
+  itself 11% and 29% less. The sidebar needs 68% less while it's open and the
+  weather panel 60%: a moving sky no longer draws the cards around it again. The
+  busy network and resources panels need 28% and 39% less. Memory stays as it
+  was. Measured with release builds of before and after, side by side on one
+  computer.
+- **Video is about five times lighter on the processor.** Playing AV1 without the
+  graphics card's help, and encoding screen recordings and generated video
+  wallpapers, now runs on code made for AVX2, AVX-512 or ARM's NEON. Mandara
+  checks what your processor has while it runs, so every download gets it. For the
+  same 1080p clip on a Ryzen 9 9950X, decoding took 58 ms instead of 319 ms and
+  encoding 2.1 s instead of 10.7 s.
+- **You get the build for your processor.** Updates now move a plain x86-64 install
+  to the build for AVX2 processors when yours is one, as `mandara install` already
+  does; that single update downloads the full package. There, shrinking a 4K
+  picture takes about half the time. On Arch, `mandara-shell-bin` follows the
+  `-march` in your `makepkg.conf`.
+- **Plugins rest when you can't see them.** Panels you closed or replaced stop
+  their timers and lookups at once, and pictures they loaded are let go.
+- **Downloads leave the dock alone.** A file on its way no longer makes the dock
+  read its folders again and again.
+
+### Fixed
+
+- **Playing with a controller keeps the screens on.** Compositors don't count
+  controllers as input, so screens could dim, lock or go dark in the middle of a
+  game. A button or stick now counts like the mouse does, and a worn stick that
+  drifts doesn't keep the screens on all night. Thanks to @mqrkin for the report.
+- **Mini stats shows the temperature** on Linux.
+- **The Share chip pulses** while your screen is shared, as it was meant to.
+- **The presentation timer counts from its first second** instead of standing
+  still for a minute.
+- **Copying a link in Feeds says so.**
+- **Studio → Maintenance no longer warns about app themes that are already
+  exported.** *App theme files* now looks where each app's theme really goes,
+  stays quiet when no app follows Mandara's colours, and notices when a single
+  file is missing. Thanks to @BerniceHole.
+
+### Under the hood
+
+- Every file that registers a plugin starts with the rules this review came
+  down to, and a test checks that they stay. They are explained in
+  [Rules for plugin code](docs/performance.md#rules-for-plugin-code).
+
+## 0.78.1 — 2026-12-31
+
+A quick fix for everyone who uses Mandara's fonts in their other apps.
+
+### Fixed
+
+- **Firefox opens again with Mandara's fonts.** With *Fontconfig* or *Web
+  browsers* switched on under Studio → Typography → System fonts, Firefox could
+  crash before its window appeared. Mandara now writes a much smaller font rule,
+  which also makes each font lookup quicker, and it replaces the old one by
+  itself the next time the shell starts. Then open Firefox again.
+
+## 0.78.0 — 2026-12-30
+
+Studio's Bars page gets a bar builder, and the System pages, Applications,
+Plugins and Compositor are tidied into tabs. Mandara runs on Zoolander, the
+sixteenth compositor it supports natively, window rules can decide how a window
+opens, the dock can preview an app's windows, you can draw on a screenshot before
+you take it, the calendar takes events of your own, four lifelike pets can sit on
+your desktop, and the visualizer follows your sound to another output.
+
+### New
+
+- **Add your own events to the calendar.** Open the clock, pick a day and press
+  **+** (or `N`): give the event a title, make it last all day or set its times,
+  and let it repeat if you like. Press one of your events to change or delete it.
+  They show up and get their dot like any other calendar's, those with a time
+  remind you before they start, and they stay in a file on your computer. `mandara msg calendar event add "Dentist" 2027-01-05
+  09:30` does it from a terminal. Thanks to @amirhossein-fzl for the idea.
+- **Mandara runs on Zoolander.** PikaOS's compositor gets its own driver: each
+  monitor's workspaces on its bar, the layout pill (a click takes the next one),
+  windows you can move between workspaces, and a shortcut sheet read from the
+  running config. Your config stays yours; `mandara setup --compositor zoolander`
+  shows the one line that starts Mandara. It follows Zoolander's published
+  protocol and hasn't met a running Zoolander yet, so tell us how it does on
+  yours.
+- **Window rules say how a window opens.** Open an app in fullscreen, maximized
+  or without taking the focus: three new options under Studio → Compositor →
+  Window rules, for Niri, MangoWM and Hyprland. Thanks to @TheDifferentOne.
+- **Window previews on the dock.** Hovering over a running app in the dock can
+  show live thumbnails of its open windows above the maximum zoom height, with a
+  click to switch and a close button on each card. Turn it on in Studio → Dock →
+  Behaviour → *Window previews*, and adjust the card width and how many sit side
+  by side. Thanks to @Mesyme.
+- **Pick what a middle click does in the dock.** Open another window of the app,
+  as before, or close the one in front: Studio → Dock → Behaviour → *Middle
+  click*. Thanks to @kamikaze211 for the idea.
+- **Right-click an app in the launcher.** A small menu opens with the app's own
+  actions, such as a private window or its profile manager, next to Open, New
+  Window, Keep in Dock and Pin in Launcher. The Menu key or Shift+F10 opens it
+  for the selected app, in every launcher look. Thanks to @amirhossein-fzl for
+  the idea.
+- **Real-looking desktop pets.** The old drawing makes way for a cat, a dog, a
+  rabbit and a fox with fur, whiskers and bright eyes. They breathe, blink, look
+  around, swing their tail, sway to your music, sleep after midnight and enjoy a
+  click. Pick a coat and a name, and set their size from 40 to 400 px with the
+  slider in Studio → Desktop → Widgets; a new pet starts small.
+- **Draw on a screenshot before you take it.** The capture toolbar has a pen, a
+  highlighter, arrows, boxes, circles and numbered steps, in eight colours and
+  three thicknesses, with undo and redo. Blur or pixelate what is private: it is
+  hidden in the saved picture itself, and in the text you copy from it. Thanks
+  to @amirhossein-fzl for the idea.
+- **A bar builder in Studio.** Studio → Bars → Items is now one place for your
+  bars: add one, pick it, and see it drawn on your screen with its items. Drag
+  items on the drawing or in the lists below it, move the bar to another edge
+  with a click, rename, copy or switch it off, and jump straight to its presets,
+  layout, look and behaviour.
+
+### Improved
+
+- **Bars → Behaviour and Sidebars are tidied up.** Behaviour keeps what the mouse
+  does together, and the shortcuts menu is one list of rows you can move, switch
+  off or add to. Sidebars asks what each edge holds, then shows one thing at a
+  time. The two kinds have names you can tell apart: the *Widget sidebar* slides
+  out with tabs and widgets, the *Regular sidebar* is a slim bar of items.
+- **The Compositor page has tabs.** Overview, Look, Window rules (with a count),
+  Layouts and the generated file each get their own, and you only see the ones
+  your compositor can use. A window rule's options are one even list.
+- **The session menu's preview shows where it opens.** Standing menus sit at the
+  edge of the card or panel they come from, and rows run across the top.
+- **The System pages in Studio are easy to look through.** Displays, Audio &
+  Media, Network & Bluetooth, Power & Idle, Input and Date, Time & Location are
+  split into tabs with a few short groups each, like the Desktop pages. Every tab
+  has its own link, such as `mandara studio displays/night-light`.
+- **Applications and Plugins use the same tabs, with counters.** A small number
+  beside a tab says how much it holds: installed apps, plugins, rules, hooks. It
+  turns amber when something waits for you, such as plugin updates.
+- **A calmer Studio.** Home and every other page lose the coloured squares around
+  their icons: icons stand plainly beside their text, cards are one clean surface
+  with thin lines between their rows, and figures stand in line. Quick settings
+  are simple rows with a switch, and every page of Studio is listed on Home, one
+  click away.
+- **Studio is lighter to use.** Only the tab you look at is built. Scrolling
+  Displays or Audio & Media now takes about 40% less processor work per frame,
+  Network & Bluetooth 30% and Power & Idle 20%, with far fewer short-lived memory
+  allocations (45% fewer on Displays, about 70% fewer on Audio & Media and
+  Network). While one of those pages is open, Studio holds 5 to 7% less memory.
+
+### Fixed
+
+- **Repeating events carry on past a clock change at midnight.** Where the clocks
+  jump at midnight, as in Cairo, a repeating event could stop on that day.
+- **Space and Enter press a control once.** On some panels one key press counted
+  twice, so a switch turned on and straight off again.
+- **A hidden dock stays out while your pointer rests on the screen edge.** It
+  used to open and close over and over there, most of all on Niri. Thanks to
+  @TheDifferentOne.
+- **Videos without a title show up in Media.** Celluloid and other players send
+  only the file's address when a video has no title of its own; Mandara now shows
+  the file's name, with the usual controls. Thanks to @TheDifferentOne.
+- **An app's name shows again when you come back to it in the dock.** Leaving
+  the dock from an icon and returning to the same one showed no name.
+- **The launcher's list stays where you scrolled it.** Moving the mouse to an app
+  after scrolling only highlights it; the list no longer jumps back. Thanks to
+  @oh-wind.
+- **The visualizer keeps up when you switch outputs.** Move what plays to a
+  headset or another speaker and the bars follow it, with no more repeated
+  “Permission denied” lines in PipeWire's log. Thanks to @Asanilo.
+
+## 0.77.0 — 2026-12-30
+
+Studio's desktop pages are tidied into tabs, so every setting is a glance away.
+Lists inside a page scroll on their own, the Main Menu's corners match the bar,
+and Maintenance reports only what matters to you.
+
+### Improved
+
+- **The Desktop pages in Studio are easy to look through.** Dock, Launcher,
+  Window Switcher, Notifications and On-Screen Displays are split into tabs like
+  Themes, each with a few short groups that are already open. Search results say
+  which tab a setting is on, and every tab has its own link, such as
+  `mandara studio dock/appearance`.
+- **Bars has a tab for each job.** Items, Presets, Layout, Appearance and
+  Behaviour each hold one part of a bar, and one line switches between your bars.
+- **The dock's preview sits with the settings it shows.** Change the size,
+  magnification or material and see it right above.
+- **The launcher's search sources fit in one short list.** Each has its prefix, its
+  switch and whether plain searches include it on a single row.
+
+### Fixed
+
+- **Every tab is in reach in a narrow Studio window.** Tabs that don't fit scroll
+  with the wheel or a drag, small arrows show where there are more, and the tab
+  you open is always in view, in Arabic, Persian and Urdu too.
+- **Short text fields keep to their place.** Keyboard labels and colour stops in
+  Studio no longer reach over what is next to them.
+- **Scrolling a list no longer moves the page behind it.** In Studio and
+  everywhere else, a list inside a page scrolls alone until it reaches its end,
+  and only then the page goes on. Thanks to @Asanilo.
+- **Bright windows no longer show through the Main Menu's corners.** The two
+  curved corners now take the bar's colour, and the tab that slides out under
+  the pointer stays solid. Thanks to @Nasrullaunais.
+- **An old copy no longer hides your update.** If your desktop starts a Mandara
+  in `/usr/local/bin`, Studio and the installer now show the one command that
+  makes it use the new version. Thanks to @cikurman.
+- **Commented-out Hyprland shortcuts are left alone.** Maintenance no longer
+  counts shortcuts and startup programs inside a Lua `--[[ … ]]` comment as
+  conflicts. Thanks to @haooodev.
+- **Maintenance follows your text recognition setting.** It counts and repairs
+  only the models for the script you chose under Screenshot, and none while the
+  Screenshot plugin is off. Thanks to @BerniceHole.
+
 ## 0.76.0 — 2026-12-30
 
 Mandara makes you whole desktops in 24 art styles, without end. The dock can sit

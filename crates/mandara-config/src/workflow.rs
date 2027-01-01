@@ -378,6 +378,16 @@ pub enum LauncherLayout {
     Grid,
 }
 
+/// The page the grid opens on.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GridPage {
+    #[default]
+    All,
+    /// The pinned apps, while there are any.
+    Pinned,
+}
+
 /// The launcher's overall shape.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -428,6 +438,8 @@ pub struct LauncherLook {
     /// A row of category chips (All, Pinned, Internet, Office…) above the
     /// grid.
     pub grid_categories: bool,
+    /// The chip the grid opens on; typing searches every app from there.
+    pub grid_page: GridPage,
     /// Results under headings by kind (Top hit, Applications, Actions,
     /// Files…).
     pub group_results: bool,
@@ -470,6 +482,7 @@ impl Default for LauncherLook {
             grid_columns: defaults::LAUNCHER_GRID_COLUMNS,
             grid_icon_size: defaults::LAUNCHER_GRID_ICON_PX,
             grid_categories: true,
+            grid_page: GridPage::All,
             group_results: false,
             hints: false,
             beacon_width: defaults::LAUNCHER_BEACON_WIDTH_PX,
@@ -559,7 +572,7 @@ fn clamp_or(v: f32, (lo, hi): (f32, f32), d: f32) -> f32 {
 // ── Launcher looks ───────────────────────────────────────────────────────
 
 /// One ready-made launcher look: a named set of [`LauncherLook`] values
-/// applied together (Studio → Launcher → Launcher looks, `launcher look
+/// applied together (Studio → Launcher → Looks, `launcher look
 /// <id>`). Every value can still be changed on its own afterwards; the
 /// look then shows as customized.
 #[derive(Copy, Clone, Debug, PartialEq)]

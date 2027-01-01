@@ -144,7 +144,7 @@ enum Cmd {
         /// Also start Mandara with the compositor (from the drop-in).
         #[arg(long)]
         autostart: bool,
-        /// mango, niri, hyprland, umbriel, sway, river, kwin, aqueous, labwc, cosmic, driftwm, jay, pinnacle, scroll or dwl (default: the
+        /// mango, niri, hyprland, umbriel, sway, river, kwin, aqueous, labwc, cosmic, driftwm, jay, pinnacle, scroll, dwl or zoolander (default: the
         /// running one, else every compositor that has a config file).
         #[arg(long)]
         compositor: Option<String>,
@@ -319,7 +319,7 @@ fn run() -> Result<()> {
         Some(Cmd::Commands { json }) => {
             let registry = build_registry();
             if json {
-                println!("{}", serde_json::to_string_pretty(&registry.commands.catalog_json())?);
+                println!("{}", serde_json::to_string_pretty(&registry.commands.catalog_with_access_json())?);
             } else {
                 use std::io::Write as _;
                 // Write through a locked handle and stop quietly on a closed
@@ -378,7 +378,10 @@ fn run() -> Result<()> {
         Some(Cmd::Changelog(args)) => changelog_cli::main(args),
         Some(Cmd::Icons(args)) => icons_cli::main(args),
         Some(Cmd::Install(args)) => {
-            mandara_install::install(args, &mandara_greeter::install_probe::InstallerProbe).map_err(anyhow::Error::msg)
+            // Plasma on X11 names itself like Plasma on Wayland.
+            let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty());
+            let running = wayland.then(mandara_compositor::detect).flatten().map(|kind| kind.target().id());
+            mandara_install::install(args, &mandara_greeter::install_probe::InstallerProbe, running).map_err(anyhow::Error::msg)
         }
         Some(Cmd::Uninstall(args)) => {
             mandara_install::uninstall(args, &mandara_greeter::install_probe::InstallerProbe).map_err(anyhow::Error::msg)
@@ -605,6 +608,9 @@ fn run_shell() -> Result<()> {
     // Only an explicit quit should end the shell and its restart supervisor.
     let lifetime = mandara_core::shell_lifetime::ShellLifetime::default();
     let running = lifetime.clone();
+    if mandara_compositor::detected() == Some(mandara_compositor::CompositorKind::KWin) {
+        mandara_core::layer::name_panels_for_kwin();
+    }
     application().with_quit_mode(gpui::QuitMode::Explicit).with_assets(MandaraAssets).run(move |cx: &mut App| {
         cx.set_global(running);
         mandara_core::set_build_info(cx, build_info());
@@ -702,7 +708,7 @@ fn run_shell() -> Result<()> {
                 }
                 let output = cx.update(|cx| {
                     if args.first().map(String::as_str) == Some("commands") {
-                        return Ok(mandara_plugins::Output::Value(cx.global::<PluginRegistry>().commands.catalog_json()));
+                        return Ok(mandara_plugins::Output::Value(cx.global::<PluginRegistry>().commands.catalog_with_access_json()));
                     }
                     let registry = cx.global::<PluginRegistry>().commands.clone();
                     asker.asking(|| mandara_ui::dismiss::with_origin(mandara_ui::dismiss::Origin::External, cx, |cx| registry.execute(&args, cx)))

@@ -615,6 +615,16 @@ impl<'de> Deserialize<'de> for DisplayProfile {
 }
 
 impl DisplayProfile {
+    /// The arrangement kept outside any profile, for a compositor that keeps
+    /// none itself. It has no id and is never saved as a profile.
+    pub fn saved_arrangement(outputs: Vec<OutputConfig>) -> Self {
+        Self { id: String::new(), name: String::new(), outputs }
+    }
+
+    pub fn is_saved_arrangement(&self) -> bool {
+        self.id.is_empty()
+    }
+
     pub fn new(name: String, outputs: Vec<OutputConfig>) -> Self {
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -1226,6 +1236,7 @@ pub fn emit_outputs(target: Target, outputs: &[OutputConfig], hyprland_lua: bool
         | Target::Drift
         | Target::Jay
         | Target::Pinnacle
+        | Target::Zoolander
         | Target::Dwl => ("#", String::new()),
     };
     if body.trim().is_empty() {
@@ -1234,6 +1245,16 @@ pub fn emit_outputs(target: Target, outputs: &[OutputConfig], hyprland_lua: bool
     format!(
         "\n{comment} Displays (Studio → Displays)\n{body}{comment} End Displays (Studio → Displays)\n"
     )
+}
+
+/// Whether something else than Mandara puts the saved displays back when a
+/// monitor returns: the drop-in ([`emit_outputs`]), or the desktop itself.
+pub fn returns_displays(target: Target) -> bool {
+    match target {
+        Target::Mango | Target::Niri | Target::Hyprland | Target::Umbriel | Target::Sway | Target::Scroll => true,
+        Target::KWin | Target::Cosmic => true,
+        Target::River | Target::Aqueous | Target::Labwc | Target::Drift | Target::Jay | Target::Pinnacle | Target::Zoolander | Target::Dwl => false,
+    }
 }
 
 /// Output names that the user's own compositor config (and the files it
@@ -1319,6 +1340,7 @@ pub fn parse_output_rules(target: Target, text: &str) -> Vec<String> {
             | Target::Drift
             | Target::Jay
             | Target::Pinnacle
+            | Target::Zoolander
             | Target::Dwl => None,
             // `output NAME …` / `output "NAME" …` (`*` means every output).
             Target::Sway | Target::Scroll => line
@@ -1580,7 +1602,7 @@ mod tests {
             ..Default::default()
         };
         let text = niri_blocks(&[dell(), laptop_off(), fs]);
-        kdl::KdlDocument::parse_v1(&text)
+        crate::compositor::niri_document(&text)
             .unwrap_or_else(|e| panic!("invalid KDL v1: {e:?}\n{text}"));
         for needle in [
             "output \"DP-1\"",
@@ -1658,7 +1680,7 @@ mod tests {
                 .contains("monitor = DP-1, 3840x2160@59.997")
         );
         let niri = emit_niri(&m).text;
-        kdl::KdlDocument::parse_v1(&niri)
+        crate::compositor::niri_document(&niri)
             .unwrap_or_else(|e| panic!("invalid KDL v1: {e:?}\n{niri}"));
         assert_eq!(
             niri.matches("output \"DP-1\"").count(),

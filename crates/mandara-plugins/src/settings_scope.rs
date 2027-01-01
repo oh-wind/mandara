@@ -237,6 +237,7 @@ pub const PRESENTATION: &[&str] = &[
     "/launcher/look/grid_columns",
     "/launcher/look/grid_icon_size",
     "/launcher/look/grid_categories",
+    "/launcher/look/grid_page",
     "/launcher/look/group_results",
     "/launcher/look/hints",
     "/launcher/look/beacon_width",
@@ -255,6 +256,11 @@ pub const PRESENTATION: &[&str] = &[
     "/osd/scale",
     "/osd/show_value",
     "/screen_corners",
+    // The screens' warmth: on or off, when, and how warm. Its place, the
+    // apps that pause it and its gamma stay out.
+    "/night_light/enabled",
+    "/night_light/schedule",
+    "/night_light/night_temperature",
     "/switcher/style",
     "/switcher/thumbnail_width",
     "/switcher/captions",
@@ -284,6 +290,7 @@ pub const SIDE_EFFECTS: &[(&str, &str)] = &[
     ("/launcher/look/remember_query", "keeps what you typed in the launcher"),
     ("/launcher/look/type_in_overview", "sends your typing in the overview to the launcher"),
     ("/launcher/look/ignore_mouse", "changes how the pointer reaches the launcher"),
+    ("/theme/adjustments/contrast", "an accessibility choice"),
     ("/theme/adjustments/high_contrast", "an accessibility choice"),
     ("/motion/reduce_motion", "an accessibility choice"),
     ("/motion/follow_system", "an accessibility choice (follows the system's reduced motion)"),
@@ -680,7 +687,7 @@ macro_rules! sections {
     };
 }
 
-sections!(theme, style, appearance, typography, motion, grain, panels, bars, side_bars, sidebar, wallpaper, desktop, dock, launcher, notifications, osd, screen_corners, switcher, session_menu);
+sections!(theme, style, appearance, typography, motion, grain, panels, bars, side_bars, sidebar, wallpaper, desktop, dock, launcher, notifications, osd, screen_corners, night_light, switcher, session_menu);
 
 /// The section and the pointer inside it, for a resolved, reachable pointer.
 fn split(pointer: &str) -> Result<(&str, &str), String> {
@@ -1105,7 +1112,7 @@ mod tests {
         }
         // Known ones, pinned: a model download, network, sound and window
         // capture, a hidden sender, and accessibility choices.
-        for pointer in ["/wallpaper/depth/mode", "/wallpaper/show_weather", "/wallpaper/audio_ring", "/switcher/previews", "/visualizers/fps", "/notifications/show_app_name", "/launcher/look/origin_badges", "/motion/reduce_motion", "/theme/adjustments/high_contrast"] {
+        for pointer in ["/wallpaper/depth/mode", "/wallpaper/show_weather", "/wallpaper/audio_ring", "/switcher/previews", "/visualizers/fps", "/notifications/show_app_name", "/launcher/look/origin_badges", "/motion/reduce_motion", "/theme/adjustments/contrast", "/theme/adjustments/high_contrast"] {
             assert!(unreachable(pointer).is_some(), "{pointer}");
         }
         let mut cfg = ShellConfig::default();
@@ -1114,6 +1121,23 @@ mod tests {
         look["origin_badges"] = Value::Bool(false);
         assert!(write(&mut cfg, "/launcher/look", look).is_err(), "not through a parent either");
         assert_eq!(cfg, before);
+    }
+
+    /// A plugin can switch the night light and set its warmth, and reaches
+    /// nothing else of it: not your place, nor the apps you listed.
+    #[test]
+    fn the_night_light_is_reachable_without_the_place_or_the_apps() {
+        let mut cfg = ShellConfig::default();
+        assert!(valid_scope("/night_light").is_ok());
+        for (pointer, value) in [("/night_light/enabled", serde_json::json!(true)), ("/night_light/schedule", serde_json::json!("always"))] {
+            write(&mut cfg, pointer, value.clone()).unwrap();
+            assert_eq!(read(&cfg, pointer), Ok(value), "{pointer}");
+        }
+        assert!(write(&mut cfg, "/night_light/schedule", serde_json::json!("sometimes")).is_err());
+        assert!(read(&cfg, "/night_light/night_temperature").is_ok());
+        for pointer in ["/night_light", "/night_light/latitude", "/night_light/longitude", "/night_light/excluded_apps", "/night_light/gamma", "/night_light/brightness"] {
+            assert!(read(&cfg, pointer).is_err() && unreachable(pointer).is_some(), "{pointer}");
+        }
     }
 
     #[test]

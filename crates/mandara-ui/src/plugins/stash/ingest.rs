@@ -2,8 +2,10 @@
 //! reads pipes and files and writes the stash's own files): run them on a
 //! background thread. Reads are bounded ([`model::MAX_DROP_BYTES`]).
 
+// AI agents: follow the rules for plugin code in docs/performance.md.
+
 use std::io::Read as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use super::model::{self, DropPlan, ItemKind};
 use super::store;
@@ -12,8 +14,26 @@ use super::store;
 const MAX_TEXT_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_LIST_BYTES: u64 = 4 * 1024 * 1024;
 
-fn mime_dirs() -> Vec<PathBuf> {
+/// Where files' types are told by their names.
+pub fn mime_dirs() -> Vec<PathBuf> {
     mandara_config::open::OpenEnv::system(Vec::new()).mime_dirs
+}
+
+/// `path` from the root, without `.`, `..` or doubled slashes: the one way a
+/// file is written on a shelf and on the bus. The folder a `..` leaves is
+/// followed where it is a link; where nothing is there, its name goes.
+pub fn plain(path: &Path) -> PathBuf {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut plain = PathBuf::new();
+    for part in path.components() {
+        if part == Component::ParentDir {
+            plain = plain.canonicalize().unwrap_or(plain);
+            plain.pop();
+        } else {
+            plain.push(part);
+        }
+    }
+    plain
 }
 
 /// Files and folders dropped (or added): kept by reference, except
@@ -22,27 +42,48 @@ pub fn from_paths(dir: &Path, paths: &[PathBuf], copy_images: bool) -> Vec<ItemK
     let dirs = mime_dirs();
     let mut out = Vec::with_capacity(paths.len().min(model::MAX_ITEMS_PER_DROP));
     for path in paths.iter().take(model::MAX_ITEMS_PER_DROP) {
-        let Ok(meta) = std::fs::metadata(path) else {
+        let Some(kind) = by_reference(&dirs, path) else {
             tracing::warn!("stash: {} is gone", path.display());
             continue;
         };
-        let is_dir = meta.is_dir();
-        let mime = mandara_config::open::mime_type_in(&dirs, path);
-        if copy_images && !is_dir && mime.starts_with("image/") {
+        // Only a file is copied: opening a pipe waits for whoever writes to it.
+        if copy_images
+            && let ItemKind::File { path, dir: false, mime } = &kind
+            && mime.starts_with("image/")
+            && path.is_file()
+        {
             let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("picture");
-            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_else(|| model::extension_for(&mime));
+            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_else(|| model::extension_for(mime));
             let copied = std::fs::File::open(path).and_then(|mut f| store::stream_blob(dir, stem, ext, &mut f, model::MAX_DROP_BYTES));
             match copied {
                 Ok((blob, _)) => {
-                    out.push(ItemKind::Image { blob, mime, source: Some(path.display().to_string()) });
+                    out.push(ItemKind::Image { blob, mime: mime.clone(), source: Some(path.display().to_string()) });
                     continue;
                 }
                 Err(e) => tracing::warn!("stash: copying {}: {e}; keeping a reference", path.display()),
             }
         }
-        out.push(ItemKind::File { path: path.clone(), dir: is_dir, mime });
+        out.push(kind);
     }
     out
+}
+
+/// The file or folder at `path`, kept by reference, pictures too: `None`
+/// where nothing is there. `mime_dirs` are [`mime_dirs`]'.
+pub fn by_reference(mime_dirs: &[PathBuf], path: &Path) -> Option<ItemKind> {
+    let path = plain(path);
+    let dir = std::fs::metadata(&path).ok()?.is_dir();
+    let mime = mandara_config::open::mime_type_in(mime_dirs, &path);
+    Some(ItemKind::File { path, dir, mime })
+}
+
+/// Where a file that moved to `to` is, with its type, a new name being
+/// perhaps of another: `None` where nothing is there.
+pub fn moved(mime_dirs: &[PathBuf], to: &Path) -> Option<(PathBuf, String)> {
+    let to = plain(to);
+    std::fs::symlink_metadata(&to).ok()?;
+    let mime = mandara_config::open::mime_type_in(mime_dirs, &to);
+    Some((to, mime))
 }
 
 fn read_capped(reader: &mut dyn std::io::Read, limit: u64) -> Result<Vec<u8>, String> {

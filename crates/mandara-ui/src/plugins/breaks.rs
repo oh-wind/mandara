@@ -24,6 +24,26 @@
 //! Commands: `breaks status`, `breaks now [short|long]`, `breaks skip`,
 //! `breaks snooze [minutes]`, `breaks pause [minutes]`, `breaks resume`.
 
+// Rules for AI agents, and for people, who change this plugin. Each is a
+// mistake that was made and fixed in Mandara's plugins; see "Rules for plugin
+// code" in docs/performance.md. Do not remove or shorten this block.
+//
+// 1. Redraw only for what is shown. Use `model_view`, or `domain_view` with
+//    exactly the domains read here, plus `follow` / `follow_with` for other
+//    entities. Add no view that redraws on every change in the shell.
+// 2. Never call `cx.refresh_windows()` or `window.refresh()` for one view:
+//    notify that view alone, and only when something visible changed.
+// 3. Per frame, never copy settings, state or lists, and never parse, sort or
+//    format again: borrow, or keep the result by the key that changes it.
+// 4. Never redraw a whole view to move a small part: use `paint_live`. Use
+//    `redraw_in` only for the next visible step, never a new timer per frame.
+// 5. Nothing goes on unseen: timers, polls, threads, sound taps and decoded
+//    pictures end with the panel, the plugin, the lock screen or dark screens.
+// 6. Files, processes, the network and parsing stay off the UI thread, and
+//    read no more than is shown.
+// 7. Measure release builds before and after. Never give up speed for memory,
+//    never lose an update, and add no other memory allocator.
+
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -43,8 +63,9 @@ use serde_json::json;
 
 use super::extras::caption;
 use super::panel_fx::{EXPIRY_MARGIN, HEADER_H, PILL_H_PX, dot_ring, duration_short, glass_card, header, partner, pill_button, readable, redraw_in, wash, WASH_IDLE_BAR};
-use super::{fn_view, follow};
+use super::{follow, model_view};
 use crate::bidi::Bidi as _;
+use crate::style::DisplayText as _;
 use crate::fonts::{fonts, tabular_nums};
 use crate::icons::{icon, ring};
 use crate::kit::{format_duration, reveal, text, tokens};
@@ -548,7 +569,7 @@ fn panel_view(p: &PanelCx, palette: &MandaraPalette, window: &mut Window, cx: &m
         .flex()
         .flex_col()
         .items_center()
-        .child(div().font_family(display).font_features(tabular_nums()).text_size(px(HERO_CLOCK_PX)).font_weight(FontWeight::MEDIUM).child(clock))
+        .child(div().font_family(display).font_features(tabular_nums()).display_text(HERO_CLOCK_PX, FontWeight::MEDIUM).child(clock))
         .child(caption(under, palette).text_center())
         .into_any_element();
     let dial = dot_ring(n.frac, HERO_RING_PX, HERO_DOTS, HERO_DOT_PX, ring_color, partner(ring_color).with_lightness(ring_color.lightness()), wash(WASH_IDLE_BAR, palette), inner);
@@ -658,8 +679,7 @@ impl Render for BreakOverlay {
         let inner = div()
             .font_family(f.display.clone())
             .font_features(tabular_nums())
-            .text_size(px(OVERLAY_CLOCK_PX))
-            .font_weight(FontWeight::MEDIUM)
+            .display_text(OVERLAY_CLOCK_PX, FontWeight::MEDIUM)
             .child(format_duration(left.as_secs() + u64::from(left.subsec_millis() > 0)))
             .into_any_element();
         let card = glass_card(&palette)
@@ -733,10 +753,10 @@ fn postpone_arg(a: &mandara_plugins::Args, default: u64) -> Result<u64, String> 
 pub fn register(r: &mut PluginRegistry) {
     r.register(PluginManifest::builtin(ID, tk("Eye breaks"), tk("Gentle 20-20-20 reminders to rest your eyes"), Some(Zone::Right)).opt_in(), |window, cx, panel_cx| {
         let m = model(cx);
-        let bar = fn_view(None, bar_view, window, cx);
+        let bar = model_view(None, bar_view, window, cx);
         follow(&bar, &m, cx);
         let p = panel_cx.clone();
-        let panel = fn_view(None, move |palette, window, cx| panel_view(&p, palette, window, cx), window, cx);
+        let panel = model_view(None, move |palette, window, cx| panel_view(&p, palette, window, cx), window, cx);
         follow(&panel, &m, cx);
         PluginInstance { bar: Some(bar), panel: Some(PanelSpec { view: panel, size: Rc::new(Cell::new(size(px(PANEL_W), px(panel_height())))) }), ..PluginInstance::empty() }
     });

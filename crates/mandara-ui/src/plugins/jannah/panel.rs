@@ -5,6 +5,8 @@
 //! push onto a small stack inside the body. The Qur'an and Hadith lists are
 //! virtualized (`uniform_list`) and searched off the UI thread.
 
+// AI agents: follow the rules for plugin code in docs/performance.md.
+
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -24,7 +26,7 @@ use mandara_services::jannah::Collection;
 use mandara_theme::{Color, MandaraPalette};
 
 use super::super::extras::{CONTROL_H, Flash, Segment, caption, search_box, segmented, toast};
-use super::super::fn_view;
+use super::super::model_view;
 use super::super::plugin_lang::digits;
 use super::super::reading;
 use super::super::panel_fx::{HEADER_H, PanelShape, alpha, empty_state, glass_card, glow, header, pill_button, readable, rim, section, wash, WASH_SOFT};
@@ -157,6 +159,41 @@ enum Row {
     Item(ItemId),
 }
 
+/// What a list tab shows, gathered again only when a filter or the search
+/// results changed (the catalogue itself never does).
+struct Listed {
+    quran: bool,
+    theme: Option<&'static str>,
+    collection: Option<&'static str>,
+    results: Option<Rc<[ItemId]>>,
+    rows: Rc<[Row]>,
+    ids: Rc<[ItemId]>,
+}
+
+impl Listed {
+    fn new(quran: bool, theme: Option<&'static str>, collection: Option<&'static str>, results: Option<Rc<[ItemId]>>) -> Self {
+        let cat = catalog();
+        let keep = |item: &Item| {
+            theme.is_none_or(|th| item.themes().iter().any(|x| x.id() == th))
+                && (quran || collection.is_none_or(|col| item.hadith().is_some_and(|h| h.collection.id() == col)))
+                && results.as_ref().is_none_or(|r| r.contains(&item.id))
+        };
+        let items: Vec<&Item> = if quran { cat.verse_ids().collect::<Vec<_>>() } else { cat.hadith_ids().collect() }.into_iter().filter_map(|id| cat.get(id)).filter(|i| keep(i)).collect();
+        let rows = group_rows(&items, quran).into();
+        let ids = items.iter().map(|i| i.id).collect();
+        Self { quran, theme, collection, results, rows, ids }
+    }
+
+    fn is_for(&self, quran: bool, theme: Option<&'static str>, collection: Option<&'static str>, results: Option<&Rc<[ItemId]>>) -> bool {
+        let same_results = match (&self.results, results) {
+            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        same_results && (self.quran, self.theme, self.collection) == (quran, theme, collection)
+    }
+}
+
 struct Ui {
     tab: Tab,
     stack: Vec<Sheet>,
@@ -184,6 +221,7 @@ struct View {
     field: Entity<TextField>,
     ui: Rc<RefCell<Ui>>,
     size: Rc<Cell<Size<Pixels>>>,
+    listed: RefCell<Option<Listed>>,
 }
 
 /// Every surface's context for one render.
@@ -204,8 +242,8 @@ pub(super) fn build(p: PanelCx, window: &mut Window, cx: &mut App) -> PanelSpec 
     let field = cx.new(|cx| TextField::new(String::new(), t("Search Arabic or meaning…"), true, Rc::new(move |_, _, cx| views.notify(cx)), cx));
     let size_cell = Rc::new(Cell::new(size(px(PANEL_W), px(CHROME_H + BODY_GUESS))));
     let ui = Rc::new(RefCell::new(Ui { tab: Tab::Today, stack: Vec::new(), theme: None, collection: None, searched: None, search_gen: 0, slide: None, glow: None, step_peek: 0, flash: Flash::default(), share: super::super::design_share::View::new(p.clone()), chips_q: Default::default(), chips_h: Default::default() }));
-    let view = View { p, field, ui, size: size_cell.clone() };
-    PanelSpec { view: fn_view(None, super::plugin_lang::in_language(super::own_lang, move |palette, window, cx| view.render(palette, window, cx)), window, cx), size: size_cell }
+    let view = View { p, field, ui, size: size_cell.clone(), listed: RefCell::default() };
+    PanelSpec { view: model_view(None, super::plugin_lang::in_language(super::own_lang, move |palette, window, cx| view.render(palette, window, cx)), window, cx), size: size_cell }
 }
 
 /// Re-renders every Jannah view (the panel among them).
@@ -330,19 +368,18 @@ impl View {
             let ui = c.ui.borrow();
             (ui.theme, ui.collection)
         };
-        let cat = catalog();
-        let keep = |item: &Item| {
-            theme.is_none_or(|th| item.themes().iter().any(|x| x.id() == th))
-                && (quran || collection.is_none_or(|col| item.hadith().is_some_and(|h| h.collection.id() == col)))
-                && results.as_ref().is_none_or(|r| r.contains(&item.id))
-        };
-        let ids: Vec<&Item> = if quran { cat.verse_ids().collect::<Vec<_>>() } else { cat.hadith_ids().collect() }.into_iter().filter_map(|id| cat.get(id)).filter(|i| keep(i)).collect();
-        let rows: Rc<[Row]> = group_rows(&ids, quran).into();
-        let list_ids: Rc<[ItemId]> = ids.iter().map(|i| i.id).collect();
         let pending = !query.trim().is_empty() && results.is_none();
+        let (rows, list_ids) = {
+            let mut listed = self.listed.borrow_mut();
+            if listed.as_ref().is_none_or(|l| !l.is_for(quran, theme, collection, results.as_ref())) {
+                *listed = None;
+            }
+            let l = listed.get_or_insert_with(|| Listed::new(quran, theme, collection, results));
+            (l.rows.clone(), l.ids.clone())
+        };
         let chips = filter_chips(c, quran);
         let count = rows.len();
-        let body: AnyElement = if ids.is_empty() && !pending {
+        let body: AnyElement = if list_ids.is_empty() && !pending {
             empty_state(if quran { "book" } else { "note" }, t("Nothing matches"), t("Try other words or another theme"), LIST_H - CHIPS_H - CONTROL_H - GAP * 2.0, palette).into_any_element()
         } else {
             let (palette, shared, ui, scripture) = (palette.clone(), c.shared.clone(), c.ui.clone(), c.scripture.clone());
@@ -358,7 +395,10 @@ impl View {
                         Row::Collection(col, k) => collection_head(col, k, &palette, &scripture),
                         Row::Item(id) => {
                             let at = list_ids.iter().position(|x| *x == id).unwrap_or_default();
-                            item_row(("jannah-list-row", i), id, &m, &palette, &scripture, &shared, &ui, list_ids.clone(), at)
+                            // The items under one head are one list.
+                            let item = |row: Option<&Row>| matches!(row, Some(Row::Item(_)));
+                            let (first, last) = (i == 0 || !item(rows.get(i - 1)), !item(rows.get(i + 1)));
+                            crate::components::lists::item(usize::from(!first), 1 + usize::from(!first) + usize::from(!last), &palette, item_row(("jannah-list-row", i), id, &m, &palette, &scripture, &shared, &ui, list_ids.clone(), at))
                         }
                     })
                     .collect::<Vec<_>>()
@@ -910,7 +950,7 @@ fn paths(c: &Ctx) -> AnyElement {
                 .id(SharedString::from(format!("jannah-path-{id}-{i}")))
                 .px(px(PATH_ROW_PAD))
                 .py(px(tokens::SM))
-                .rounded(px(ROW_RADIUS))
+                .rounded(px(crate::components::lists::radius(ROW_RADIUS)))
                 .cursor_pointer()
                 .hover(move |st| st.bg(hover.hsla()))
                 .row()
@@ -934,7 +974,7 @@ fn paths(c: &Ctx) -> AnyElement {
         });
         let paths = PATHS.iter().filter(|p| catalog::same_group(&p.group, group)).count();
         col = col.child(section(t(label), palette, Some(caption(digits(tn("1 path", "{n} paths", paths, &[("n", &paths)])), palette).font_features(tabular_nums()).into_any_element()))).child(
-            glass_card(palette).rounded(px(c.radius)).p(px(tokens::XS)).flex().flex_col().children(rows),
+            super::super::panel_fx::list_card(palette, c.radius, tokens::XS).flex().flex_col().children(rows.enumerate().map(|(i, row)| crate::components::lists::item(i, paths, palette, row))),
         );
     }
     col.into_any_element()
@@ -1040,7 +1080,7 @@ fn item_row(
         .w_full()
         .h(px(ROW_H))
         .px(px(ROW_PAD_X))
-        .rounded(px(ROW_RADIUS))
+        .rounded(px(crate::components::lists::radius(ROW_RADIUS)))
         .cursor_pointer()
         .hover(move |st| st.bg(hover.hsla()))
         .flex()
@@ -1142,12 +1182,10 @@ fn saved(c: &Ctx) -> AnyElement {
         return empty_state("heart", t("Nothing saved yet"), t("Tap the heart on a verse or hadith to keep it here"), BODY_MIN, palette).into_any_element();
     }
     let list: Rc<[ItemId]> = ids.clone().into();
-    glass_card(palette)
-        .rounded(px(c.radius))
-        .p(px(tokens::XS))
+    super::super::panel_fx::list_card(palette, c.radius, tokens::XS)
         .flex()
         .flex_col()
-        .children(ids.iter().enumerate().map(|(i, id)| item_row(("jannah-saved", i), *id, &m, palette, &c.scripture, c.shared, c.ui, list.clone(), i)))
+        .children(ids.iter().enumerate().map(|(i, id)| crate::components::lists::item(i, ids.len(), palette, item_row(("jannah-saved", i), *id, &m, palette, &c.scripture, c.shared, c.ui, list.clone(), i))))
         .into_any_element()
 }
 
@@ -1248,7 +1286,7 @@ fn path_sheet(c: &Ctx, p: &'static Path) -> AnyElement {
                 .child(div().text_size(px(text::BODY)).child(crate::bidi::paragraph(t(p.line)))),
         )
         .child(section(t("EVIDENCE"), palette, Some(caption(digits(ids.len().to_string()), palette).font_features(tabular_nums()).into_any_element())))
-        .child(glass_card(palette).rounded(px(c.radius)).p(px(tokens::XS)).flex().flex_col().children(ids.iter().enumerate().map(|(i, id)| item_row(("jannah-evidence", i), *id, &m, palette, &c.scripture, c.shared, c.ui, ids.clone(), i))))
+        .child(super::super::panel_fx::list_card(palette, c.radius, tokens::XS).flex().flex_col().children(ids.iter().enumerate().map(|(i, id)| crate::components::lists::item(i, ids.len(), palette, item_row(("jannah-evidence", i), *id, &m, palette, &c.scripture, c.shared, c.ui, ids.clone(), i)))))
         .into_any_element()
 }
 
@@ -1319,6 +1357,19 @@ mod tests {
         let hadith: Vec<&Item> = c.hadith_ids().filter_map(|id| c.get(id)).collect();
         let rows = group_rows(&hadith, false);
         assert_eq!(rows.iter().filter(|r| matches!(r, Row::Collection(..))).count(), 2);
+    }
+
+    #[test]
+    fn a_list_is_gathered_again_when_a_filter_or_the_results_change() {
+        let all = Listed::new(true, None, None, None);
+        assert!(all.is_for(true, None, None, None));
+        assert!(!all.is_for(false, None, None, None) && !all.is_for(true, Some("mercy"), None, None));
+        let found: Rc<[ItemId]> = Rc::from([all.ids[0]]);
+        assert!(!all.is_for(true, None, None, Some(&found)));
+        let one = Listed::new(true, None, None, Some(found.clone()));
+        assert_eq!(one.ids.len(), 1);
+        assert_eq!(one.rows.len(), 2, "its surah's heading and itself");
+        assert!(one.is_for(true, None, None, Some(&found)) && !one.is_for(true, None, None, None));
     }
 
     #[test]

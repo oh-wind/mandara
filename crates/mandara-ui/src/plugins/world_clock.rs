@@ -14,6 +14,26 @@
 //! names or zone ids), `clock` (`shell` / `12` / `24`), `work_start`,
 //! `work_end` (hours), `bar_cities` (how many show in the bar).
 
+// Rules for AI agents, and for people, who change this plugin. Each is a
+// mistake that was made and fixed in Mandara's plugins; see "Rules for plugin
+// code" in docs/performance.md. Do not remove or shorten this block.
+//
+// 1. Redraw only for what is shown. Use `model_view`, or `domain_view` with
+//    exactly the domains read here, plus `follow` / `follow_with` for other
+//    entities. Add no view that redraws on every change in the shell.
+// 2. Never call `cx.refresh_windows()` or `window.refresh()` for one view:
+//    notify that view alone, and only when something visible changed.
+// 3. Per frame, never copy settings, state or lists, and never parse, sort or
+//    format again: borrow, or keep the result by the key that changes it.
+// 4. Never redraw a whole view to move a small part: use `paint_live`. Use
+//    `redraw_in` only for the next visible step, never a new timer per frame.
+// 5. Nothing goes on unseen: timers, polls, threads, sound taps and decoded
+//    pictures end with the panel, the plugin, the lock screen or dark screens.
+// 6. Files, processes, the network and parsing stay off the UI thread, and
+//    read no more than is shown.
+// 7. Measure release builds before and after. Never give up speed for memory,
+//    never lose an update, and add no other memory allocator.
+
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -32,12 +52,13 @@ use mandara_theme::{Color, MandaraPalette};
 use serde_json::json;
 
 use super::extras::{CONTROL_H, caption, search_box};
-use super::fn_view;
+use super::model_view;
 use super::panel_fx::{
     ANGLE_DIAGONAL_DEG, ANGLE_RIGHT_DEG, HEADER_H, PanelShape, SECTION_H_PX, ViewSet, WASH_SOFT, chip, empty_state, glass_card, glow, header, partner,
     pill_button, readable, redraw_in, section, wash,
 };
 use crate::bidi::Bidi as _;
+use crate::style::DisplayText as _;
 use crate::fonts::{fonts, tabular_nums};
 use crate::icons::{dot, icon};
 use crate::kit::{icon_button, reveal, text, tokens};
@@ -164,7 +185,8 @@ const PLAN_RANGE_MIN: i64 = PLANNER_HOURS / 2 * MINUTES_PER_HOUR;
 const PLAN_STEP_MIN: i64 = 15;
 /// The planner resets after the panel has been closed this long.
 const PLAN_RESET_AFTER: Duration = Duration::from_secs(3);
-/// How often the closed-panel watchdog checks whether to free the caches.
+/// How often the watchdog looks whether the panel is still open. (An open
+/// panel can rest without drawing for a whole minute.)
 const CACHE_CHECK_EVERY: Duration = Duration::from_secs(1);
 /// Default number of cities in the bar chip, and the most it shows.
 const DEFAULT_BAR_CITIES: i64 = 2;
@@ -539,7 +561,7 @@ fn city_row(row: &Row, c: &Ctx<'_>) -> AnyElement {
         .h(px(ROW_H))
         .px(px(ROW_PAD_X_PX))
         .py(px(ROW_PAD_Y_PX))
-        .rounded(px(crate::style::concentric(c.radius, ROW_RADIUS_INSET_PX)))
+        .rounded(px(crate::components::lists::radius(crate::style::concentric(c.radius, ROW_RADIUS_INSET_PX))))
         .hover(|s| s.bg(palette.on_surface.with_alpha(ROW_HOVER_ALPHA).hsla()))
         .flex()
         .flex_col()
@@ -577,7 +599,7 @@ fn city_row(row: &Row, c: &Ctx<'_>) -> AnyElement {
                         .gap(px(CLOCK_GAP_PX))
                         .font_family(c.display.clone())
                         .font_features(tabular_nums())
-                        .child(div().text_size(px(CLOCK_PX)).line_height(px(CLOCK_LINE_PX)).font_weight(FontWeight::MEDIUM).child(row.time.clone()))
+                        .child(div().display_text(CLOCK_PX, FontWeight::MEDIUM).line_height(px(CLOCK_LINE_PX)).child(row.time.clone()))
                         .when_some(row.meridiem, |el, m| {
                             el.child(div().pb(px(MERIDIEM_PAD_PX)).text_size(px(MERIDIEM_PX)).font_weight(FontWeight::SEMIBOLD).text_color(palette.on_surface_variant.hsla()).child(m))
                         }),
@@ -822,7 +844,8 @@ struct View {
     shift: Rc<Cell<i64>>,
     /// Current and prior drag handlers read the same latest track layout.
     planner_bounds: Rc<Cell<Bounds<Pixels>>>,
-    last_render: Rc<Cell<Option<Instant>>>,
+    /// When the panel was last known to be open.
+    last_open: Rc<Cell<Option<Instant>>>,
     size_cell: Rc<Cell<gpui::Size<Pixels>>>,
     views: ViewSet,
     caches: Rc<RefCell<Caches>>,
@@ -833,16 +856,19 @@ struct View {
 
 impl View {
     /// Starts the watchdog that drops the per-city rows, search hits and
-    /// header labels after the panel stops rendering (it was closed).
+    /// header labels once the panel has been closed a while.
     fn release_when_closed(&self, cx: &mut App) {
         if self.release.borrow().is_some() {
             return;
         }
-        let (last_render, caches, release) = (self.last_render.clone(), self.caches.clone(), self.release.clone());
+        let (last_open, caches, release) = (self.last_open.clone(), self.caches.clone(), self.release.clone());
+        let panel = self.p.downgrade();
         let task = cx.spawn(async move |cx| {
             loop {
                 cx.background_executor().timer(CACHE_CHECK_EVERY).await;
-                if last_render.get().is_none_or(|t| t.elapsed() > PLAN_RESET_AFTER) {
+                if panel.progress().is_some_and(|open| open > 0.0) {
+                    last_open.set(Some(Instant::now()));
+                } else if last_open.get().is_none_or(|t| t.elapsed() > PLAN_RESET_AFTER) {
                     *caches.borrow_mut() = Caches::default();
                     break;
                 }
@@ -854,10 +880,10 @@ impl View {
 
     fn render(&self, palette: &MandaraPalette, window: &mut Window, cx: &mut App) -> AnyElement {
         self.views.track(window);
-        if self.last_render.get().is_none_or(|t| t.elapsed() > PLAN_RESET_AFTER) {
+        if self.last_open.get().is_none_or(|t| t.elapsed() > PLAN_RESET_AFTER) {
             self.shift.set(0);
         }
-        self.last_render.set(Some(Instant::now()));
+        self.last_open.set(Some(Instant::now()));
         self.release_when_closed(cx);
         let cfg = crate::state::config(cx).read(cx).snapshot();
         let now = Utc::now();
@@ -920,7 +946,7 @@ impl View {
         let cities: AnyElement = if rows.is_empty() {
             empty_state("globe", t("No cities yet"), t("Search below to add a city or time zone"), EMPTY_H, palette).into_any_element()
         } else {
-            glass_card(palette).rounded(px(radius)).p(px(CITIES_PAD_PX)).flex().flex_col().gap(px(ROW_GAP)).children(rows.iter().map(|row| city_row(row, &c))).into_any_element()
+            super::panel_fx::list_card(palette, radius, CITIES_PAD_PX).flex().flex_col().gap(px(ROW_GAP)).children(crate::components::lists::items(palette, ROW_GAP, rows.iter().map(|row| city_row(row, &c)))).into_any_element()
         };
         let count = tf("{n} of {max}", &[("n", &list.len()), ("max", &MAX_CITIES)]);
         let search = div()
@@ -1061,7 +1087,7 @@ pub fn register(r: &mut PluginRegistry) {
             let views = ViewSet::default();
             let field_views = views.clone();
             let field = cx.new(|cx| TextField::new(String::new(), t("Add a city or time zone…"), true, Rc::new(move |_, _, cx| field_views.notify(cx)), cx));
-            let bar = fn_view(None, bar_view, window, cx);
+            let bar = model_view(None, bar_view, window, cx);
             // Open at the final height: the city count is known from config.
             let cities = cached_places(&crate::state::config(cx).read(cx).snapshot()).len();
             let size_cell = Rc::new(Cell::new(size(px(PANEL_W), px(panel_height(cities, false, 0)))));
@@ -1070,13 +1096,13 @@ pub fn register(r: &mut PluginRegistry) {
                 field,
                 shift: Rc::new(Cell::new(0)),
                 planner_bounds: Rc::default(),
-                last_render: Rc::default(),
+                last_open: Rc::default(),
                 size_cell: size_cell.clone(),
                 views,
                 caches: Rc::default(),
                 release: Rc::default(),
             };
-            let panel = fn_view(None, move |palette, window, cx| view.render(palette, window, cx), window, cx);
+            let panel = model_view(None, move |palette, window, cx| view.render(palette, window, cx), window, cx);
             PluginInstance { bar: Some(bar), panel: Some(PanelSpec { view: panel, size: size_cell }), ..PluginInstance::empty() }
         },
     );

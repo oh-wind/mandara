@@ -1668,6 +1668,12 @@ pub struct Window {
     /// Mandara patch: set while a scroll event only asks who would take it
     /// ([`Window::touch_can_scroll`]); true once something would.
     touch_scroll_probe: Option<bool>,
+    /// Mandara patch: the directions of the current scroll event that an
+    /// inner area already moved by; the areas around it leave them alone.
+    pub(crate) scroll_taken: Point<bool>,
+    /// Mandara patch 40: sources whose changes redraw this window only
+    /// through an observer of its own ([`Window::observes_itself`]).
+    self_observed: SmallVec<[EntityId; 1]>,
     touch_prediction_enabled: bool,
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
@@ -2639,6 +2645,8 @@ impl Window {
             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
             last_input_modality: InputModality::Mouse,
             touch_scroll_probe: None,
+            scroll_taken: Point::default(),
+            self_observed: SmallVec::new(),
             touch_gestures: TouchGestureRecognizer::new(
                 cx.platform
                     .gestures()
@@ -3188,6 +3196,16 @@ impl Window {
     /// Obtain a handle to the window that belongs to this context.
     pub fn window_handle(&self) -> AnyWindowHandle {
         self.handle
+    }
+
+    /// Mandara patch 40: a change of `source` no longer redraws this window
+    /// just because something in it read `source` while drawing. Every view
+    /// here that shows part of it observes it and notifies itself when that
+    /// part changed. Observers hear about each change as before.
+    pub fn observes_itself(&mut self, source: EntityId) {
+        if !self.self_observed.contains(&source) {
+            self.self_observed.push(source);
+        }
     }
 
     /// Mark the window as dirty, scheduling it to be redrawn on the next frame.
@@ -4548,7 +4566,10 @@ impl Window {
     }
 
     fn record_entities_accessed(&mut self, cx: &mut App) {
-        let entities = cx.entities.take_accessed();
+        let mut entities = cx.entities.take_accessed();
+        for source in &self.self_observed {
+            entities.remove(source);
+        }
         let handle = self.handle;
         cx.record_entities_accessed(
             handle,
@@ -7564,6 +7585,7 @@ impl Window {
 
     fn dispatch_mouse_event(&mut self, event: &dyn Any, cx: &mut App) {
         self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position());
+        self.scroll_taken = Point::default();
 
         #[cfg(any(feature = "inspector", debug_assertions))]
         if self.is_inspector_picking(cx) {

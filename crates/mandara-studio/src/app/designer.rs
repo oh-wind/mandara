@@ -24,7 +24,7 @@ use mandara_ui::icons::icon;
 use mandara_ui::state::update_config;
 
 use super::plugin_modal::{ModalView, has_settings};
-use super::plugin_pool::{Menu, MenuFor, zone_title};
+use super::plugin_pool::{Menu, MenuFor};
 use super::{StudioView, plugin_icon, plugin_tile};
 use crate::tokens::*;
 
@@ -55,6 +55,11 @@ impl PresetSelection {
             style: bar.style,
             items: [bar.left.clone(), bar.center.clone(), bar.right.clone()],
         });
+    }
+
+    /// The name of the preset the bar looks like now, if it is one's.
+    pub(super) fn name(&mut self, config: &ShellConfig) -> Option<&'static str> {
+        self.active(config).and_then(|at| PRESETS.get(at)).map(|preset| preset.name)
     }
 
     fn active(&mut self, config: &ShellConfig) -> Option<usize> {
@@ -314,8 +319,6 @@ const LANE_MIN_H_TALL_PX: f32 = 120.0;
 /// A zone item's height and artwork.
 const ZONE_ITEM_H_PX: f32 = DIM_34_PX;
 const ZONE_TILE_PX: f32 = DIM_20_PX;
-/// The bar's three zones sit side by side while each gets this much.
-const ZONE_MIN_W_PX: f32 = DIM_200_PX;
 /// A preset's tiny bar drawing marks each item of a zone with a dot this
 /// big, this far apart (a busy zone draws longer).
 const MOCK_ITEM_PX: f32 = 4.0;
@@ -864,18 +867,11 @@ impl StudioView {
             .items_center()
             .gap(px(SPACE_8_PX))
             .cursor_grab()
-            .bg(p.surface_base.hsla())
-            .border_1()
-            .border_color(p.on_surface.with_alpha(ALPHA_8).hsla())
-            .shadow(mandara_core::glass_rim(
-                p.specular_rim_light,
-                p.specular_rim_shadow,
-            ))
-            .hover(|s| s.border_color(p.primary.with_alpha(ALPHA_60).hsla()))
+            .hover(|s| s.bg(p.on_surface.with_alpha(ALPHA_6).hsla()))
             .child(
                 div()
                     .flex_none()
-                    .opacity(ALPHA_50)
+                    .opacity(ALPHA_25)
                     .group_hover("zone-item", |s| s.opacity(1.0))
                     .child(icon("grid", ICON_11_PX, p.on_surface_variant)),
             )
@@ -947,8 +943,8 @@ impl StudioView {
             .into_any_element()
     }
 
-    /// A zone (a bar zone, a side bar group, a sidebar tab): its title and
-    /// count, then its items stacked top to bottom in order. Dropping on
+    /// A zone (a bar zone, a side bar group, a sidebar tab), a part of the
+    /// card it is on: its title and count, then its items stacked top to bottom in order. Dropping on
     /// the zone's free space appends.
     pub(super) fn lane(
         &self,
@@ -980,8 +976,7 @@ impl StudioView {
             .pb(px(SPACE_12_PX))
             .rounded(px(RADIUS_16_PX))
             .border_1()
-            .border_color(p.on_surface.with_alpha(ALPHA_6).hsla())
-            .bg(p.on_surface.with_alpha(ALPHA_3).hsla())
+            .border_color(gpui::transparent_black())
             .row()
             .flex_col()
             .gap(px(SPACE_4_PX))
@@ -1050,48 +1045,25 @@ impl StudioView {
                 .min_w(px(0.0))
                 .row()
                 .flex_col()
-                .gap(px(SPACE_6_PX))
+                .gap(px(SPACE_10_PX))
                 .child(
                     div()
-                        .text_size(px(TEXT_12_PX))
+                        .px(px(SPACE_4_PX))
+                        .text_size(px(TEXT_15_PX))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(p.primary.hsla())
                         .child(tr(title)),
                 )
                 .child(side_style_row(cfg, right, p))
-                .child(self.lane(
-                    Lane::Side(right, SideZone::Top),
-                    tk("Top"),
-                    &settings.top,
-                    cfg,
+                .child(super::grouped::group(
+                    [(SideZone::Top, tk("Top"), &settings.top), (SideZone::Middle, tk("Middle"), &settings.middle), (SideZone::Bottom, tk("Bottom"), &settings.bottom)]
+                        .map(|(zone, title, ids)| div().p(px(SPACE_8_PX)).child(self.lane(Lane::Side(right, zone), title, ids, cfg, false, scale, p, cx)).into_any_element())
+                        .into(),
                     false,
-                    scale,
                     p,
-                    cx,
-                ))
-                .child(self.lane(
-                    Lane::Side(right, SideZone::Middle),
-                    tk("Middle"),
-                    &settings.middle,
-                    cfg,
-                    false,
-                    scale,
-                    p,
-                    cx,
-                ))
-                .child(self.lane(
-                    Lane::Side(right, SideZone::Bottom),
-                    tk("Bottom"),
-                    &settings.bottom,
-                    cfg,
-                    false,
-                    scale,
-                    p,
-                    cx,
                 ))
         };
-        let left = show_left.then(|| side(false, tk("Left side bar")));
-        let right = show_right.then(|| side(true, tk("Right side bar")));
+        let left = show_left.then(|| side(false, tk("Left regular sidebar")));
+        let right = show_right.then(|| side(true, tk("Right regular sidebar")));
         let lanes = div()
             .ltr_row()
             .when(self.stack_rows, |el| el.flex_col())
@@ -1110,15 +1082,13 @@ impl StudioView {
             .into_any_element()
     }
 
-    pub(super) fn bar_designer(
+    /// Studio → Bars → Presets: a card per ready-made bar.
+    pub(super) fn bar_presets(
         &mut self,
         cfg: &ShellConfig,
         p: &MandaraPalette,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let scale = window.scale_factor();
-        let vertical = cfg.bar().position.is_vertical();
         let replace_items = self.designer.replace_items;
         let selected = self.designer.preset_selection.active(cfg);
 
@@ -1285,86 +1255,16 @@ impl StudioView {
         let presets = super::grid::fit(self.page.column_w, BAR_PRESET_GRID)
             .balanced(presets.len())
             .render(presets);
-
-        // The bar's zones as columns where they are on the screen, items
-        // stacked in order (Top / Middle / Bottom on a bar standing on a
-        // side edge); they stack on narrow pages.
-        let side_by_side =
-            self.page.column_w - 2.0 * SPACE_10_PX - 2.0 * SPACE_8_PX >= 3.0 * ZONE_MIN_W_PX;
-        let bar = div()
-            .rounded(px(RADIUS_20_PX))
-            .p(px(SPACE_10_PX))
-            .bg(p.surface_container.hsla())
-            .row()
-            .when(!side_by_side, |el| el.flex_col())
-            .gap(px(SPACE_8_PX))
-            .child(self.lane(
-                Lane::Left,
-                zone_title(Lane::Left, vertical),
-                &cfg.bar().left,
-                cfg,
-                false,
-                scale,
-                p,
-                cx,
-            ))
-            .child(self.lane(
-                Lane::Center,
-                zone_title(Lane::Center, vertical),
-                &cfg.bar().center,
-                cfg,
-                false,
-                scale,
-                p,
-                cx,
-            ))
-            .child(self.lane(
-                Lane::Right,
-                zone_title(Lane::Right, vertical),
-                &cfg.bar().right,
-                cfg,
-                false,
-                scale,
-                p,
-                cx,
-            ));
-        let bar = bar.into_any_element();
-        let pool = self.plugin_pool(cfg, p, window, cx);
-        let menu = self.plugin_menu(cfg, p, window, cx);
-        let header = |title: &'static str, sub: &'static str| {
-            div()
-                .px(px(SPACE_6_PX))
-                .row()
-                .flex_col()
-                .gap(px(SPACE_3_PX))
-                .child(
-                    div()
-                        .text_size(px(TEXT_12_PX))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(p.primary.hsla())
-                        .child(t(title)),
-                )
-                .child(
-                    div()
-                        .text_size(px(TEXT_11_5_PX))
-                        .text_color(p.on_surface_variant.hsla())
-                        .child(mandara_ui::bidi::paragraph(t(sub))),
-                )
-        };
         div()
             .row()
             .flex_col()
             .gap(px(SPACE_12_PX))
-            .child(header(tk("Presets"), tk("Changes the bar's style, position and height. With the preset's items on, they replace the last preset's; items you added yourself always stay.")))
+            .child(super::grouped::header(t("Presets"), Some(t("Changes the bar's style, position and height. With the preset's items on, they replace the last preset's; items you added yourself always stay.").into()), Vec::new(), p))
             .child(super::compositor_page::chip("bar-preset-replace-items", t("Use the preset's items"), replace_items, p).self_start().on_click(cx.listener(|this, _, _, cx| {
                 this.designer.replace_items = !this.designer.replace_items;
                 cx.notify();
             })))
             .child(presets)
-            .child(header(tk("Layout designer"), tk("Drag items to reorder them or move them between zones; click one for more")))
-            .child(bar)
-            .child(pool)
-            .children(menu)
             .into_any_element()
     }
 }

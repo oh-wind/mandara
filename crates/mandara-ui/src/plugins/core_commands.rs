@@ -1,5 +1,7 @@
 //! Shell-level commands: panels, sidebar, themes, layout, config, plugins.
 
+// AI agents: follow the rules for plugin code in docs/performance.md.
+
 use mandara_config::{BarLayout, ThemeMode};
 use mandara_plugins::{ArgKind, ArgSpec, CommandSpec, Output, PluginRegistry};
 use mandara_theme::{SchemeVariant, ThemeSource, catalog};
@@ -64,6 +66,15 @@ fn bar_pointer(root: &serde_json::Value, ptr: &str) -> String {
         })
         .unwrap_or("main");
     format!("/bars/{id}/{rest}")
+}
+
+/// `config set` on the contrast switch from before its three levels, as the
+/// level it means now.
+fn old_contrast(ptr: &str, new: serde_json::Value) -> (&str, serde_json::Value) {
+    match new.as_bool() {
+        Some(high) if ptr == "/theme/adjustments/high_contrast" => ("/theme/adjustments/contrast", if high { "high" } else { "standard" }.into()),
+        _ => (ptr, new),
+    }
 }
 
 /// Writes `new` at JSON pointer `ptr`. Missing keys are created only inside
@@ -177,12 +188,12 @@ fn side_bar_commands(r: &mut PluginRegistry) {
         .choices(&["on", "off", "toggle"])
     };
     let side = || {
-        ArgSpec::required("side", ArgKind::Enum, mandara_i18n::tk("which side bar"))
+        ArgSpec::required("side", ArgKind::Enum, mandara_i18n::tk("which regular sidebar"))
             .choices(&["left", "right"])
     };
     r.command(
         core,
-        CommandSpec::new("side-bars", mandara_i18n::tk("Turn the left and right side bars of plugin chips on or off (they replace the widget sidebar on their edges)"), |a, cx| {
+        CommandSpec::new("side-bars", mandara_i18n::tk("Turn the left and right regular sidebars of plugin chips on or off (they replace the widget sidebar on their edges)"), |a, cx| {
             let next = switch(a.get(0), config(cx).read(cx).get().side_bars.enabled)?;
             update_config(cx, |c| c.side_bars.enabled = next);
             Ok(side_bars_state(&config(cx).read(cx).snapshot()))
@@ -194,7 +205,7 @@ fn side_bar_commands(r: &mut PluginRegistry) {
         core,
         CommandSpec::new(
             "side-bars status",
-            mandara_i18n::tk("The side bars' switches, pins and plugins"),
+            mandara_i18n::tk("The regular sidebars' switches, pins and plugins"),
             |_, cx| Ok(side_bars_state(&config(cx).read(cx).snapshot())),
         )
         .example("side-bars status"),
@@ -204,7 +215,7 @@ fn side_bar_commands(r: &mut PluginRegistry) {
         CommandSpec::new(
             "side-bars join",
             mandara_i18n::tk(
-                "Join the top bar and the side bars into one frame, or let them float apart",
+                "Join the top bar and the regular sidebars into one frame, or let them float apart",
             ),
             |a, cx| {
                 let next = switch(a.get(0), config(cx).read(cx).get().side_bars.joined)?;
@@ -217,7 +228,7 @@ fn side_bar_commands(r: &mut PluginRegistry) {
     );
     r.command(
         core,
-        CommandSpec::new("side-bar pin", mandara_i18n::tk("Pin a side bar (it stays and windows tile beside it) or let it slide away until the pointer touches its edge"), |a, cx| {
+        CommandSpec::new("side-bar pin", mandara_i18n::tk("Pin a regular sidebar (it stays and windows tile beside it) or let it slide away until the pointer touches its edge"), |a, cx| {
             let right = side_arg(a.str(0)?)?;
             let next = switch(a.get(1), config(cx).read(cx).get().side_bars.side(right).pinned)?;
             update_config(cx, |c| c.side_bars.side_mut(right).pinned = next);
@@ -231,7 +242,7 @@ fn side_bar_commands(r: &mut PluginRegistry) {
         core,
         CommandSpec::new(
             "side-bar show",
-            mandara_i18n::tk("Show or hide one side bar"),
+            mandara_i18n::tk("Show or hide one regular sidebar"),
             |a, cx| {
                 let right = side_arg(a.str(0)?)?;
                 let next = switch(
@@ -248,7 +259,7 @@ fn side_bar_commands(r: &mut PluginRegistry) {
     );
     r.command(
         core,
-        CommandSpec::new("side-bar style", mandara_i18n::tk("Give one side bar a bar style's item look (shapes, colour and inset), or none for the shared side bar look"), |a, cx| {
+        CommandSpec::new("side-bar style", mandara_i18n::tk("Give one regular sidebar a bar style's item look (shapes, colour and inset), or none for the shared regular sidebar look"), |a, cx| {
             use mandara_config::bar_styles::{self, BarStyle};
             let right = side_arg(a.str(0)?)?;
             let style = match a.str(1)? {
@@ -697,6 +708,9 @@ pub fn register(r: &mut PluginRegistry) {
                 "fidelity",
                 "fruit-salad",
                 "monochrome",
+                "neutral",
+                "content",
+                "rainbow",
             ]),
         )
         .arg(ArgSpec::optional(
@@ -1686,8 +1700,9 @@ pub fn register(r: &mut PluginRegistry) {
                     serde_json::from_str(&raw).unwrap_or(serde_json::Value::String(raw));
                 let mut value = serde_json::to_value(&*config(cx).read(cx).snapshot())
                     .map_err(|e| e.to_string())?;
-                let path = bar_pointer(&value, &ptr);
-                set_pointer(&mut value, &path, new.clone())?;
+                let (set, level) = old_contrast(&ptr, new.clone());
+                let path = bar_pointer(&value, set);
+                set_pointer(&mut value, &path, level)?;
                 let mut next: mandara_config::ShellConfig = serde_json::from_value(value)
                     .map_err(|e| format!("invalid value for {ptr}: {e}"))?;
                 // Keep bar order and map consistent so a later `bars style`
@@ -2219,6 +2234,14 @@ mod panel_tests {
     use super::*;
 
     /// Opening a panel that doesn't exist used to answer that it was open.
+    #[test]
+    fn the_old_contrast_switch_still_sets_contrast() {
+        let (high, low) = (serde_json::json!("high"), serde_json::json!("standard"));
+        assert_eq!(super::old_contrast("/theme/adjustments/high_contrast", true.into()), ("/theme/adjustments/contrast", high));
+        assert_eq!(super::old_contrast("/theme/adjustments/high_contrast", false.into()), ("/theme/adjustments/contrast", low));
+        assert_eq!(super::old_contrast("/bar/show_seconds", true.into()), ("/bar/show_seconds", true.into()));
+    }
+
     #[test]
     fn only_a_plugin_with_a_panel_opens_one() {
         let mut registry = PluginRegistry::default();

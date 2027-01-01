@@ -11,6 +11,26 @@
 //! every app stream, then restores exactly what was muted before
 //! (see `mandara_services::audio::mute`).
 
+// Rules for AI agents, and for people, who change this plugin. Each is a
+// mistake that was made and fixed in Mandara's plugins; see "Rules for plugin
+// code" in docs/performance.md. Do not remove or shorten this block.
+//
+// 1. Redraw only for what is shown. Use `model_view`, or `domain_view` with
+//    exactly the domains read here, plus `follow` / `follow_with` for other
+//    entities. Add no view that redraws on every change in the shell.
+// 2. Never call `cx.refresh_windows()` or `window.refresh()` for one view:
+//    notify that view alone, and only when something visible changed.
+// 3. Per frame, never copy settings, state or lists, and never parse, sort or
+//    format again: borrow, or keep the result by the key that changes it.
+// 4. Never redraw a whole view to move a small part: use `paint_live`. Use
+//    `redraw_in` only for the next visible step, never a new timer per frame.
+// 5. Nothing goes on unseen: timers, polls, threads, sound taps and decoded
+//    pictures end with the panel, the plugin, the lock screen or dark screens.
+// 6. Files, processes, the network and parsing stay off the UI thread, and
+//    read no more than is shown.
+// 7. Measure release builds before and after. Never give up speed for memory,
+//    never lose an update, and add no other memory allocator.
+
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -32,6 +52,7 @@ use super::panel_fx::{HEADER_H, PanelShape, SpectrumTap, TINT_FILL, alpha, big_s
 use crate::hub::Domains;
 use super::{domain_view, domain_view_observing, json, on_panel_open};
 use crate::bidi::Bidi as _;
+use crate::style::DisplayText as _;
 use crate::fonts::{fonts, tabular_nums};
 use crate::hub::hub;
 use crate::icons::icon;
@@ -288,8 +309,7 @@ fn channel_head(
             div()
                 .font_family(display)
                 .font_features(tabular_nums())
-                .text_size(px(VOLUME_TEXT_PX))
-                .font_weight(FontWeight::MEDIUM)
+                .display_text(VOLUME_TEXT_PX, FontWeight::MEDIUM)
                 .text_color(if ch.muted { palette.on_surface_variant.hsla() } else { palette.on_surface.hsla() })
                 .child(volume_text(volume)),
         )
@@ -379,7 +399,7 @@ fn muted_banner(palette: &MandaraPalette, radius: f32) -> impl IntoElement {
         .row()
         .items_center()
         .gap(px(BANNER_GAP_PX))
-        .child(icon_chip("volume-off", coral, BANNER_CHIP_PX))
+        .child(icon_chip("volume-off", coral, BANNER_CHIP_PX, palette))
         .child(
             div()
                 .flex_1()
@@ -555,6 +575,7 @@ fn opening_fixed(cx: &App) -> f32 {
 fn panel_view(p: PanelCx, panel_size: Rc<PanelSize>, apps_tap: Rc<RefCell<AppsTap>>, picker: Rc<RefCell<device_picker::State>>) -> impl Fn(&MandaraPalette, &mut gpui::Window, &mut App) -> AnyElement {
     let tap = Rc::new(RefCell::new(SpectrumTap::default()));
     let presence = RefCell::new(Presence::default());
+    let showing = super::panel_fx::visibility::Showing::Panel(p.downgrade());
     move |palette, window, cx| {
         let visible = p.progress() > 0.0;
         if !visible { picker.borrow_mut().close(); }
@@ -566,7 +587,10 @@ fn panel_view(p: PanelCx, panel_size: Rc<PanelSize>, apps_tap: Rc<RefCell<AppsTa
         let bands = SpectrumTap::bands(&tap, external.is_some() && visible && !muted, cx);
         let sound = output_sound(Kind::Volume, visible, true, window, cx);
         if visible {
-            redraw_in(if bands.is_some() { SPECTRUM_FRAME } else { SILENCE_POLL }, window, cx);
+            // Listening for the spectrum; the plain slider follows the server.
+            if external.is_some() {
+                redraw_in(if bands.is_some() { SPECTRUM_FRAME } else { SILENCE_POLL }, window, cx);
+            }
         }
         let r = PanelShape::of(cx).inner(PAD);
         let accent = readable(palette.primary, palette);
@@ -579,7 +603,7 @@ fn panel_view(p: PanelCx, panel_size: Rc<PanelSize>, apps_tap: Rc<RefCell<AppsTa
             (device_name(&s.output, t("Speakers"), cx), device_name(&s.input, t("Microphone"), cx))
         };
         // Apps follow the server only while the panel is on screen.
-        let snapshot = if visible { AppsTap::snapshot(&apps_tap, window, cx) } else { Rc::default() };
+        let snapshot = if visible { AppsTap::snapshot(&apps_tap, &showing, window, cx) } else { Rc::default() };
         let out_devices = device_picker::controls("audio-out-device", device_picker::Kind::Output, out_name.clone(), &snapshot, &picker, palette, cx);
         let in_devices = device_picker::controls("audio-in-device", device_picker::Kind::Input, in_name.clone(), &snapshot, &picker, palette, cx);
         let picker_h = out_devices.height + in_devices.height;
@@ -644,26 +668,31 @@ fn sidebar_apps(rows: &[(Rc<apps::AppGroup>, f32)], rc: &RowCx<'_>) -> AnyElemen
 
 pub fn register(r: &mut PluginRegistry) {
     r.register(PluginManifest::builtin(ID, tk("Audio"), tk("Volume and microphone"), Some(Zone::Right)), |window, cx, panel_cx| {
-        let bar = domain_view(Domains::AUDIO.union(Domains::MEDIA),
+        let bar = domain_view(Domains::AUDIO,
             None,
-            |palette, _, cx| {
+            |palette, window, cx| {
                 let s = &hub(cx).read(cx).audio;
                 if !s.available {
                     return div().into_any_element();
                 }
                 // `[plugins.settings.audio] bar_level`: the volume beside the icon.
                 let level = crate::state::config(cx).read(cx).get().plugins.setting(ID, "bar_level", true);
+                let vertical = crate::bar::vertical(cx);
                 let s = &hub(cx).read(cx).audio;
                 div()
                     .id("audio-bar")
                     .row()
                     // A side bar: the icon over the value.
-                    .when(crate::bar::vertical(cx), |el| el.flex_col().text_size(px(text::LABEL)))
+                    .when(vertical, |el| el.flex_col())
                     .items_center()
                     .gap(px(BAR_GAP_PX))
                     .font_features(tabular_nums())
                     .child(icon(audio_icon(s), crate::style::bar_icon(BAR_ICON_PX), if s.all_muted { readable(palette.urgent_coral, palette) } else { palette.on_surface }))
-                    .when(level, |el| el.child(div().text_color(palette.on_surface_variant.hsla()).when(s.all_muted, |el| el.opacity(UNAVAILABLE_OPACITY)).child(volume_text(s.output.volume))))
+                    .when(level, |el| {
+                        let text = volume_text(s.output.volume);
+                        let figure = if vertical { crate::bar::column_figure(text, text::LABEL, window) } else { div().child(text) };
+                        el.child(figure.text_color(palette.on_surface_variant.hsla()).when(s.all_muted, |el| el.opacity(UNAVAILABLE_OPACITY)))
+                    })
                     .on_mouse_down(MouseButton::Middle, |_: &MouseDownEvent, _, cx| {
                         cx.stop_propagation();
                         send(cx, AudioCommand::ToggleMuteAll);
@@ -701,6 +730,7 @@ pub fn register(r: &mut PluginRegistry) {
         let side_picker = Rc::new(RefCell::new(device_picker::State::default()));
         let close_side_picker = side_picker.clone();
         let monitor = panel_cx.monitor().to_string();
+        let showing = super::panel_fx::visibility::Showing::Card(panel_cx.monitor().into());
         let sidebar = domain_view_observing(Domains::AUDIO.union(Domains::MEDIA),
             None,
             move |cx| {
@@ -711,8 +741,7 @@ pub fn register(r: &mut PluginRegistry) {
                 }))
             },
             move |palette, window, cx| {
-                let snapshot = AppsTap::snapshot(&apps_tap, window, cx);
-                super::panel_fx::redraw_in(apps::KEEPALIVE, window, cx);
+                let snapshot = AppsTap::snapshot(&apps_tap, &showing, window, cx);
                 let playing: smallvec::SmallVec<[&apps::AppGroup; SIDEBAR_MAX_APPS]> = snapshot.groups.iter().filter(|g| !g.corked).take(SIDEBAR_MAX_APPS).collect();
                 let sound = output_sound(Kind::Volume, true, true, window, cx);
                 let app_rows = side_presence.borrow_mut().frame(&playing, window);
@@ -775,7 +804,7 @@ pub fn register(r: &mut PluginRegistry) {
 
     r.command(ID, CommandSpec::new("audio status", tk("Output / input volume and mute"), |_, cx| Ok(json(&hub(cx).read(cx).audio))));
     // Per-app mixer and device pickers (same calls as Studio → Audio & media).
-    r.command(ID, CommandSpec::new("audio streams", tk("Apps playing sound, with their own volume and mute"), |_, _| Ok(json(mandara_services::audio::mixer()?.streams))));
+    r.command(ID, CommandSpec::new_output("audio streams", tk("Apps playing sound, with their own volume and mute"), |_, _| Ok(crate::powerctl::pending(|| Ok(json(mandara_services::audio::mixer()?.streams))))));
     r.command(ID, CommandSpec::new("audio devices", tk("Output and input devices with your names; the default is marked, hidden ones too"), |_, cx| {
         let m = mandara_services::audio::mixer()?;
         let cfg = crate::state::config(cx).read(cx).get().audio.clone();

@@ -18,8 +18,29 @@
 //! `unpersist` always run. Which displays show the bar and other parts,
 //! and the night light, aren't the plugin's.
 
+// Rules for AI agents, and for people, who change this plugin. Each is a
+// mistake that was made and fixed in Mandara's plugins; see "Rules for plugin
+// code" in docs/performance.md. Do not remove or shorten this block.
+//
+// 1. Redraw only for what is shown. Use `model_view`, or `domain_view` with
+//    exactly the domains read here, plus `follow` / `follow_with` for other
+//    entities. Add no view that redraws on every change in the shell.
+// 2. Never call `cx.refresh_windows()` or `window.refresh()` for one view:
+//    notify that view alone, and only when something visible changed.
+// 3. Per frame, never copy settings, state or lists, and never parse, sort or
+//    format again: borrow, or keep the result by the key that changes it.
+// 4. Never redraw a whole view to move a small part: use `paint_live`. Use
+//    `redraw_in` only for the next visible step, never a new timer per frame.
+// 5. Nothing goes on unseen: timers, polls, threads, sound taps and decoded
+//    pictures end with the panel, the plugin, the lock screen or dark screens.
+// 6. Files, processes, the network and parsing stay off the UI thread, and
+//    read no more than is shown.
+// 7. Measure release builds before and after. Never give up speed for memory,
+//    never lose an update, and add no other memory allocator.
+
 use gpui::{App, Global};
 use mandara_config::outputs::{DisplayProfile, OutputConfig, Transform, VrrMode};
+use mandara_config::compositor::Target;
 use mandara_config::{PluginsConfig, ShellConfig};
 use mandara_i18n::{t, tf, tk};
 use mandara_plugins::{ArgKind, ArgSpec, CommandSpec, Output, PluginInstance, PluginManifest, PluginRegistry};
@@ -392,6 +413,27 @@ pub fn prime_ddc_level(cx: &mut App) {
     .detach();
 }
 
+/// Somebody changed a monitor in Plasma (its keys or settings): reads it, and
+/// returns the level to show. `None` if there is none to show: a level of our
+/// own is newer, the keys changed the laptop's own screen (its backlight tells
+/// that), or Mandara leaves the monitors alone.
+pub async fn changed_in_plasma(change: mandara_services::plasma_brightness::Change, cx: &mut gpui::AsyncApp) -> Option<f32> {
+    let shared = mandara_services::backlight::primary().is_none();
+    let (asked, own) = cx.update(|cx| {
+        let wanted = config(cx).read(cx).get().displays.brightness.ddc;
+        wanted.then(|| (shared.then(|| begin_ddc_read(cx)).flatten(), crate::display_brightness::moment(cx)))
+    })?;
+    let (connector, level) = mandara_services::runtime::unblock(move || ddc::changed_in_plasma(&change)).await?;
+    cx.update(|cx| {
+        if let Some(connector) = connector {
+            crate::display_brightness::changed_elsewhere(&connector, level, own, cx);
+        }
+        let asked = asked.filter(|asked| read_counts(*asked, cx))?;
+        end_ddc_read(asked, Some(level), cx);
+        Some(level)
+    })
+}
+
 /// What a read of the monitors' level must still find to count: the writes
 /// and the reads asked for so far. `None` while a write hasn't ended, which
 /// tells the level itself.
@@ -416,11 +458,16 @@ fn drop_ddc_reads(cx: &mut App) {
     requests.unread = false;
 }
 
+/// Whether nothing newer than the read `asked` was set or asked for.
+fn read_counts(asked: (u64, u64), cx: &mut App) -> bool {
+    let now = cx.default_global::<DdcRequest>();
+    (now.latest, now.reads) == asked
+}
+
 /// The monitors answered the read `asked` with `level`. A level set, or
 /// another read begun, since is newer. Whether the screens are drawn again.
 fn end_ddc_read(asked: (u64, u64), level: Option<f32>, cx: &mut App) -> bool {
-    let now = cx.default_global::<DdcRequest>();
-    if (now.latest, now.reads) != asked {
+    if !read_counts(asked, cx) {
         return false;
     }
     let before = std::mem::replace(&mut cx.default_global::<DdcLevel>().0, level);
@@ -453,17 +500,27 @@ fn auto_profiles(cfg: &ShellConfig) -> bool {
     on(&cfg.plugins) && cfg.displays.auto_profiles
 }
 
-/// Whether anything needs the hotplug watcher.
-fn wants_hotplug(cfg: &ShellConfig) -> bool {
-    auto_profiles(cfg) && !cfg.displays.profiles.is_empty()
+/// Whether the saved arrangement is Mandara's to put back when a monitor
+/// returns: nobody else does it on the compositor `target`.
+fn returns_saved(cfg: &ShellConfig, target: Option<Target>) -> bool {
+    on(&cfg.plugins) && !cfg.compositor.outputs.is_empty() && target.is_some_and(|target| !mandara_config::outputs::returns_displays(target))
 }
 
-/// The saved profile to apply by itself for the monitors `connected`.
-fn profile_to_apply<'a>(cfg: &'a ShellConfig, connected: &std::collections::BTreeSet<String>) -> Option<&'a DisplayProfile> {
-    if !auto_profiles(cfg) {
-        return None;
-    }
-    cfg.displays.matching_profile(connected)
+/// Whether anything needs the hotplug watcher.
+fn wants_hotplug(cfg: &ShellConfig, target: Option<Target>) -> bool {
+    auto_profiles(cfg) && !cfg.displays.profiles.is_empty() || returns_saved(cfg, target)
+}
+
+/// What to apply by itself for the monitors `connected`: the profile saved
+/// for them, or else the saved arrangement.
+fn profile_to_apply(cfg: &ShellConfig, target: Option<Target>, connected: &std::collections::BTreeSet<String>) -> Option<DisplayProfile> {
+    let profile = auto_profiles(cfg).then(|| cfg.displays.matching_profile(connected)).flatten().cloned();
+    profile.or_else(|| returns_saved(cfg, target).then(|| DisplayProfile::saved_arrangement(cfg.compositor.outputs.clone())))
+}
+
+/// The compositor of this session.
+fn target(cx: &App) -> Option<Target> {
+    crate::hub::hub(cx).read(cx).compositor.as_ref().map(|backend| backend.target())
 }
 
 /// Ends the hotplug watcher; a profile it was applying is cancelled.
@@ -472,7 +529,8 @@ pub(crate) fn stop(cx: &mut App) {
 }
 
 /// Starts (or stops) the hotplug watcher to match the plugin,
-/// `displays.auto_profiles` and whether any profile exists.
+/// `displays.auto_profiles`, whether any profile exists and whether the
+/// compositor leaves the saved arrangement to Mandara.
 pub fn ensure_hotplug(cx: &mut App) {
     ensure_hotplug_with(outputs::watch, cx);
 }
@@ -482,7 +540,7 @@ type OnHeads = Box<dyn FnMut(Vec<outputs::Head>) + Send>;
 
 /// [`ensure_hotplug`], starting the watcher with `watch`.
 fn ensure_hotplug_with(watch: impl FnOnce(OnHeads) -> Result<outputs::Watch, String>, cx: &mut App) {
-    let want = wants_hotplug(config(cx).read(cx).get());
+    let want = wants_hotplug(config(cx).read(cx).get(), target(cx));
     let running = cx.try_global::<Hotplug>().is_some_and(|h| h.0.as_ref().is_some_and(outputs::Watch::is_alive));
     if want == running {
         return;
@@ -505,8 +563,11 @@ fn ensure_hotplug_with(watch: impl FnOnce(OnHeads) -> Result<outputs::Watch, Str
     cx.default_global::<Hotplug>().0 = Some(watch);
     cx.spawn(async move |cx| {
         let store = cx.clone();
-        let matching = |connected: &std::collections::BTreeSet<String>| cx.update(|cx| profile_to_apply(config(cx).read(cx).get(), connected).cloned());
+        let matching = |connected: &std::collections::BTreeSet<String>| cx.update(|cx| profile_to_apply(config(cx).read(cx).get(), target(cx), connected));
         let applied = |profile: DisplayProfile, applied: outputs::Applied| {
+            if profile.is_saved_arrangement() {
+                return;
+            }
             store.update(|cx| {
                 let mut saved = profile.outputs;
                 mandara_config::outputs::remember(&mut saved, applied.heads.iter().map(outputs::Head::to_config));
@@ -872,6 +933,15 @@ mod tests {
             drop_ddc_reads(cx);
             end_ddc_read(off, Some(0.9), cx);
             assert_eq!(ddc_level(cx), Some(0.5), "switched off meanwhile");
+            // Plasma's own keys, and a level of ours that came and went while
+            // the monitor was asked for theirs.
+            let keys = begin_ddc_read(cx).unwrap();
+            assert!(super::read_counts(keys, cx));
+            let write = begin_ddc_write(0.3, cx);
+            end_ddc_write(write, 0.3, true, cx);
+            assert!(!super::read_counts(keys, cx), "nothing to show");
+            end_ddc_read(keys, Some(0.9), cx);
+            assert_eq!(ddc_level(cx), Some(0.3));
         });
     }
 
@@ -979,19 +1049,19 @@ mod tests {
     fn switching_it_off_stops_automatic_profiles_and_keeps_the_arrangement() {
         let mut cfg = ShellConfig::default();
         cfg.displays.auto_profiles = true;
-        assert!(!wants_hotplug(&cfg), "no profile, nothing to watch for");
+        assert!(!wants_hotplug(&cfg, None), "no profile, nothing to watch for");
         let desk = OutputConfig { name: "DP-1".into(), scale: Some(1.5), ..Default::default() };
         cfg.displays.profiles.push(DisplayProfile::new("Desk".into(), vec![desk.clone()]));
         cfg.compositor.outputs.push(desk);
-        assert!(wants_hotplug(&cfg));
+        assert!(wants_hotplug(&cfg, None));
         let (displays, outputs) = (cfg.displays.clone(), cfg.compositor.outputs.clone());
         mandara_plugins::lifecycle::set_enabled(&mut cfg, ID, "Displays", false, None).unwrap();
-        assert!(!auto_profiles(&cfg) && !wants_hotplug(&cfg));
+        assert!(!auto_profiles(&cfg) && !wants_hotplug(&cfg, None));
         assert!(cfg.displays == displays && cfg.compositor.outputs == outputs, "profiles and the arrangement stay saved");
         mandara_plugins::lifecycle::set_enabled(&mut cfg, ID, "Displays", true, None).unwrap();
-        assert!(wants_hotplug(&cfg), "on again, profiles apply again");
+        assert!(wants_hotplug(&cfg, None), "on again, profiles apply again");
         mandara_plugins::lifecycle::remove(&mut cfg, ID, "Displays").unwrap();
-        assert!(!wants_hotplug(&cfg));
+        assert!(!wants_hotplug(&cfg, None));
         assert!(cfg.displays == displays && cfg.compositor.outputs == outputs);
     }
 
@@ -1003,13 +1073,32 @@ mod tests {
         cfg.displays.profiles.push(DisplayProfile::new("desk".into(), vec![output]));
         cfg.displays.auto_profiles = true;
         let connected = cfg.displays.profiles[0].outputs.iter().map(|o| o.name.clone()).collect();
-        let name = |cfg: &ShellConfig| profile_to_apply(cfg, &connected).map(|p| p.name.clone());
+        let name = |cfg: &ShellConfig| profile_to_apply(cfg, None, &connected).map(|p| p.name);
         assert_eq!(name(&cfg).as_deref(), Some("desk"));
         cfg.displays.auto_profiles = false;
         assert_eq!(name(&cfg), None);
         cfg.displays.auto_profiles = true;
         mandara_plugins::lifecycle::set_enabled(&mut cfg, ID, "Displays", false, None).unwrap();
         assert_eq!(name(&cfg), None, "switched off");
+    }
+
+    #[test]
+    fn the_saved_arrangement_returns_where_the_compositor_keeps_none() {
+        let mut cfg = ShellConfig::default();
+        let output = |name: &str| OutputConfig { name: name.into(), ..Default::default() };
+        let connected: std::collections::BTreeSet<String> = ["DP-1".to_string()].into();
+        let applies = |cfg: &ShellConfig, target| profile_to_apply(cfg, Some(target), &connected).map(|p| (p.is_saved_arrangement(), p.outputs));
+        assert!(!wants_hotplug(&cfg, Some(Target::Labwc)), "nothing saved, nothing to watch");
+        cfg.compositor.outputs = vec![output("DP-1"), output("DP-2")];
+        assert!(wants_hotplug(&cfg, Some(Target::Labwc)));
+        assert_eq!(applies(&cfg, Target::Labwc), Some((true, cfg.compositor.outputs.clone())));
+        for kept in [Target::Niri, Target::Cosmic] {
+            assert!(!wants_hotplug(&cfg, Some(kept)) && applies(&cfg, kept).is_none(), "{kept:?} does it itself");
+        }
+        cfg.displays.profiles.push(DisplayProfile::new("desk".into(), vec![output("DP-1")]));
+        assert_eq!(applies(&cfg, Target::Labwc), Some((false, vec![output("DP-1")])), "a profile for these monitors comes first");
+        mandara_plugins::lifecycle::set_enabled(&mut cfg, ID, "Displays", false, None).unwrap();
+        assert!(!wants_hotplug(&cfg, Some(Target::Labwc)) && applies(&cfg, Target::Labwc).is_none(), "switched off");
     }
 
     /// Letting go really ends the watcher: its connection to the display

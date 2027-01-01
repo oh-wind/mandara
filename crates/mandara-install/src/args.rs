@@ -27,6 +27,7 @@ pub const COMPOSITORS: &[&str] = &[
     "pinnacle",
     "scroll",
     "dwl",
+    "zoolander",
 ];
 
 #[derive(Args, Debug, Clone, Default, PartialEq, Eq)]
@@ -72,13 +73,17 @@ pub struct InstallArgs {
     /// install it later).
     #[arg(long, help = mandara_i18n::t("Don't install Mandara's icon set, Colloid (Studio → Maintenance can install it later)."))]
     pub no_icons: bool,
-    /// mango, niri, hyprland, umbriel, sway, river, kwin, aqueous, labwc, cosmic, driftwm, jay, pinnacle, scroll or dwl (default: detected).
+    /// mango, niri, hyprland, umbriel, sway, river, kwin, aqueous, labwc, cosmic, driftwm, jay, pinnacle, scroll, dwl or zoolander (default: detected).
     /// Missing compositors can be installed after asking. KWin requires an
     /// existing Plasma installation.
     #[arg(long, value_name = "NAME", value_parser = clap::builder::PossibleValuesParser::new(COMPOSITORS),
         help = mandara_i18n::t("Compositor (default: detected)"),
-        long_help = mandara_i18n::t("Choose mango, niri, hyprland, umbriel, sway, river, kwin, aqueous, labwc, cosmic, driftwm, jay, pinnacle, scroll or dwl (default: detected). Missing compositors can be installed after asking. KWin requires an existing Plasma installation."))]
+        long_help = mandara_i18n::t("Choose mango, niri, hyprland, umbriel, sway, river, kwin, aqueous, labwc, cosmic, driftwm, jay, pinnacle, scroll, dwl or zoolander (default: detected). Missing compositors can be installed after asking. KWin requires an existing Plasma installation."))]
     pub compositor: Option<String>,
+    /// Install even though no compositor Mandara supports is installed: you
+    /// add one later.
+    #[arg(long, conflicts_with = "compositor", help = mandara_i18n::t("Install even when no supported compositor is installed (you add one later)."))]
+    pub without_compositor: bool,
     /// GitHub repository releases and sources come from (default
     /// theHamdiz/mandara, or $MANDARA_REPO). $MANDARA_RELEASE_BASE=<url>
     /// uses a mirror (needs --version).
@@ -119,6 +124,10 @@ pub struct UninstallArgs {
     /// Show what would be removed; change nothing.
     #[arg(long)]
     pub dry_run: bool,
+    /// Leave Mandara Login as the login screen. Without this, the login
+    /// screen used before it comes back.
+    #[arg(long, help = mandara_i18n::t("Keep Mandara Login as your login screen. Otherwise the one you used before comes back."))]
+    pub keep_login_screen: bool,
 }
 
 impl InstallArgs {
@@ -136,6 +145,7 @@ impl From<&InstallArgs> for UninstallArgs {
         UninstallArgs {
             prefix: a.prefix.clone(),
             dry_run: a.dry_run,
+            keep_login_screen: a.no_greeter,
         }
     }
 }
@@ -234,9 +244,9 @@ mod tests {
     #[test]
     fn uninstall_args() {
         let cli =
-            Cli::try_parse_from(["mandara", "uninstall", "--dry-run", "--prefix", "/p"]).unwrap();
+            Cli::try_parse_from(["mandara", "uninstall", "--dry-run", "--keep-login-screen", "--prefix", "/p"]).unwrap();
         let Cmd::Uninstall(u) = cli.cmd else { panic!() };
-        assert!(u.dry_run);
+        assert!(u.dry_run && u.keep_login_screen);
         assert_eq!(u.prefix.as_deref(), Some(std::path::Path::new("/p")));
         let from = UninstallArgs::from(&InstallArgs {
             uninstall: true,

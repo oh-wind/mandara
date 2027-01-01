@@ -221,8 +221,8 @@ impl CommandSpec {
         self
     }
 
-    fn words(&self) -> Vec<&'static str> {
-        self.path.split(' ').collect()
+    fn words(&self) -> impl Iterator<Item = &'static str> + use<> {
+        self.path.split(' ')
     }
 
     /// One-line usage, e.g. `audio volume set <percent>`.
@@ -249,10 +249,11 @@ pub type GateFn = Rc<dyn Fn(&str, &App) -> Option<String>>;
 
 impl gpui::Global for CommandGate {}
 
-/// All commands known to the shell.
+/// All commands known to the shell. A clone shares the list: running a
+/// command takes one, so the handler can change the registry meanwhile.
 #[derive(Default, Clone)]
 pub struct CommandRegistry {
-    commands: Vec<CommandSpec>,
+    commands: Rc<Vec<CommandSpec>>,
 }
 
 /// Result of resolving a command line.
@@ -266,9 +267,10 @@ impl CommandRegistry {
         spec.owner = owner.to_string();
         // Kept sorted by path: insert in place (re-sorting on every
         // registration allocated a merge buffer each time).
-        match self.commands.binary_search_by(|c| c.path.cmp(spec.path)) {
-            Ok(i) => self.commands[i] = spec,
-            Err(i) => self.commands.insert(i, spec),
+        let commands = Rc::make_mut(&mut self.commands);
+        match commands.binary_search_by(|c| c.path.cmp(spec.path)) {
+            Ok(i) => commands[i] = spec,
+            Err(i) => commands.insert(i, spec),
         }
     }
 
@@ -283,10 +285,10 @@ impl CommandRegistry {
             .commands
             .iter()
             .filter(|c| {
-                let path = c.words();
-                path.len() <= words.len() && path.iter().zip(words).all(|(p, w)| p == w)
+                let mut given = words.iter();
+                c.words().all(|p| given.next().is_some_and(|w| p == w))
             })
-            .max_by_key(|c| c.words().len())
+            .max_by_key(|c| c.words().count())
             .ok_or_else(|| {
                 let prefix = words.first().map(String::as_str).unwrap_or("");
                 let near: Vec<String> =
@@ -298,7 +300,7 @@ impl CommandRegistry {
                     tf("Unknown command {command}; did you mean:\n  {suggestions}", &[("command", &command), ("suggestions", &near.join("\n  "))])
                 }
             })?;
-        let rest: Vec<String> = words[spec.words().len()..].to_vec();
+        let rest: Vec<String> = words[spec.words().count()..].to_vec();
         let required = spec.args.iter().filter(|a| a.required).count();
         if rest.len() < required {
             return Err(tf("Not enough arguments; usage: {usage}", &[("usage", &spec.usage())]));
@@ -330,7 +332,38 @@ impl CommandRegistry {
 
     /// The machine-readable catalog.
     pub fn catalog_json(&self) -> Value {
-        serde_json::to_value(&self.commands).unwrap_or(Value::Null)
+        serde_json::to_value(self.commands.as_slice()).unwrap_or(Value::Null)
+    }
+
+    /// The catalog with what a plugin needs for each command
+    /// (`mandara commands --json`): `plugin.permission`,
+    /// `plugin.level` ([`crate::shell_control::Level`]), and in
+    /// `plugin.arguments` the arguments with a level of their own.
+    pub fn catalog_with_access_json(&self) -> Value {
+        let mut catalog = self.catalog_json();
+        for (entry, spec) in catalog.as_array_mut().into_iter().flatten().zip(self.commands.iter()) {
+            let access = match crate::shell_control::rule_for(spec.path, &[]) {
+                Some(r) if r.level != crate::shell_control::Level::Never => {
+                    let kind = if r.level.reads() { "read" } else { "control" };
+                    let mut access = serde_json::json!({ "permission": format!("shell.{kind}:{}", r.area.id()), "level": r.level.id() });
+                    // Its arguments with a level of their own.
+                    let own = self.commands.iter().map(|c| c.path);
+                    let choices: serde_json::Map<String, Value> = crate::shell_control::choices(spec.path)
+                        .filter(|(choice, _)| !own.clone().any(|p| p.strip_prefix(spec.path).and_then(|rest| rest.strip_prefix(' ')).is_some_and(|rest| choice.starts_with(rest))))
+                        .map(|(choice, level)| (choice.to_string(), level.id().into()))
+                        .collect();
+                    if !choices.is_empty() {
+                        access["arguments"] = Value::Object(choices);
+                    }
+                    access
+                }
+                _ => serde_json::json!({ "permission": null, "level": "never" }),
+            };
+            if let Some(entry) = entry.as_object_mut() {
+                entry.insert("plugin".into(), access);
+            }
+        }
+        catalog
     }
 }
 

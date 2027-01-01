@@ -47,6 +47,11 @@ covers), so a `feat:` in the updater makes a minor shell release:
 | `feat:` | minor | minor |
 | `feat!:`, `fix!:`, `BREAKING CHANGE:` in the body | major | minor |
 
+`0.99.x` is the last pre-1.0 series: the next feature or breaking release after
+it is `1.0.0`, not `0.100.0`. Patches stay in `0.99.x`. From `1.0.0` on, the
+table above applies as usual: a fix gives `1.0.1`, a feature `1.1.0` and a
+breaking change `2.0.0`.
+
 A component whose own folder and dependencies only saw `fix:`-type commits
 gets a patch bump.
 
@@ -83,7 +88,7 @@ builds (`mandara install --from-source`) and the Release workflow both use it.
 ```bash
 cargo xtask build                       # host target, release profile
 RUSTFLAGS="-C target-cpu=x86-64-v3" cargo xtask build --target x86_64-unknown-linux-gnu --variant x86-64-v3 \
-    --profile release --features alloc-jemalloc --no-default-features \
+    --profile release --features alloc-system-tuned --no-default-features \
     --out dist --no-readme              # every option
 ```
 
@@ -507,11 +512,10 @@ budget](#resource-budget)). Clipboard and media views request `malloc_trim(0)`
 after releasing their cached images; a 30 s fallback also catches other freed
 storage. Requests coalesce and run on a short-lived blocking worker, outside
 the UI and shared service executor threads. No second allocator is loaded.
-The other allocators remain
-selectable (`--no-default-features --features alloc-jemalloc |
-alloc-mimalloc | alloc-mimalloc-v2 | alloc-system`), and CI checks that each
-one builds. mimalloc and jemalloc compile C code with the runner's
-`build-essential` (native x86_64 and aarch64 runners, no cross-compiling).
+mimalloc
+and jemalloc were build options until 0.78; they lost the comparison below and
+nobody shipped them, so their crates are gone. `--no-default-features` still
+builds with glibc malloc untouched.
 
 Thumbnail batches decode sequentially and deliver each result through a bounded
 channel. Page changes wait for the current worker; closing invalidates its
@@ -532,7 +536,7 @@ treat differences under about 30 MB as noise.
 
 | Allocator | Idle RSS | After workload | 60 s later | Peak | Idle CPU | Build p95/p99 | Startup |
 |---|---|---|---|---|---|---|---|
-| glibc (`alloc-system`) | 215 | 241 | 241 | 246 | 0.3 | 0.22 / 0.27 | 416 ms |
+| glibc (untuned) | 215 | 241 | 241 | 246 | 0.3 | 0.22 / 0.27 | 416 ms |
 | glibc tuned (default) | 100 | 101 | **75** | 211 | 0.2–2.4* | 0.19 / 0.24 | 394 ms |
 | glibc tuned (default) | 152 | 170 | 168 | 206 | 0.2* | 0.15 / 0.18 | 377 ms |
 | jemalloc | 160 | 126 | 119 | 258 | 0.2 | 0.16 / 0.20 | 464 ms |

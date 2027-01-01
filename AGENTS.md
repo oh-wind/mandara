@@ -23,8 +23,8 @@ write a third-party plugin, [PLUGINS.md](PLUGINS.md) is all you need.
 ## What Mandara is
 
 Mandara is a Wayland desktop shell for **MangoWM, Niri, Hyprland, Umbriel, Sway,
-River Classic, KWin, Aqueous, labwc, COSMIC, DriftWM, Jay, Pinnacle, scroll and
-dwl**: the bar, panels, sidebar, dock, launcher, notifications, on-screen displays,
+River Classic, KWin, Aqueous, labwc, COSMIC, DriftWM, Jay, Pinnacle, scroll, dwl and
+Zoolander**: the bar, panels, sidebar, dock, launcher, notifications, on-screen displays,
 wallpaper engine, lock screen, login manager and more, shipped as **one
 native Rust binary** (`mandara`) built on [GPUI](https://github.com/zed-industries/zed),
 Zed's GPU-accelerated UI framework.
@@ -44,10 +44,10 @@ Zed's GPU-accelerated UI framework.
   written in Rust, compiled to WebAssembly and run sandboxed.
 - **Ready-made desktops.** Studio offers 20 bar presets and 20 Looks, with
   light and dark palettes and live settings across 34 pages.
-- **Every compositor is first-class.** All fifteen supported compositors are
+- **Every compositor is first-class.** All sixteen supported compositors are
   modelled natively, not squeezed into a lowest common denominator: MangoWM's,
   River's, Pinnacle's and dwl's tags; Niri's, Hyprland's, Umbriel's, Sway's,
-  scroll's and Aqueous's workspaces; KWin's virtual desktops; labwc's, COSMIC's and Jay's workspaces
+  scroll's, Zoolander's and Aqueous's workspaces; KWin's virtual desktops; labwc's, COSMIC's and Jay's workspaces
   over the standard ext-workspace protocol; and DriftWM's canvas bookmarks.
 
 ## Repository map
@@ -58,13 +58,13 @@ Zed's GPU-accelerated UI framework.
 | `crates/mandara-core` | GPUI layer-shell surface specs, the analytical spring solver, OKLCH tweening, frame-synced input-region masking, the chromatic-glass material, output geometry and the software (`wl_shm`) canvas. |
 | `crates/mandara-config` | The TOML schema and defaults, the reactive `ConfigStore` with its file watcher, XDG paths, and the non-destructive MangoWM / Niri / Hyprland / Umbriel / Sway / scroll / River emitters and conflict scanner. |
 | `crates/mandara-theme` | The color engine: `Color` (OKLCH, gamut mapping, WCAG contrast), `MandaraPalette` tokens, HCT wallpaper quantization, the theme catalog (`themes/*.toml`) and app theme templates. |
-| `crates/mandara-compositor` | The `CompositorBackend` trait, the navigation model, and the drivers for all fifteen compositors: MangoWM, Niri, Hyprland, Umbriel, Sway, River, KWin, Aqueous, labwc, COSMIC, DriftWM, Jay, Pinnacle, scroll and dwl (`ext_workspace/` serves labwc, COSMIC and Jay; DriftWM uses its JSON socket; Pinnacle its gRPC socket; scroll shares Sway's driver; dwl uses its status lines or its `ipc` patch's protocol; River's, KWin's (Plasma virtual desktops) and COSMIC's protocols are generated from `protocols/*.xml`). |
+| `crates/mandara-compositor` | The `CompositorBackend` trait, the navigation model, and the drivers for all sixteen compositors: MangoWM, Niri, Hyprland, Umbriel, Sway, River, KWin, Aqueous, labwc, COSMIC, DriftWM, Jay, Pinnacle, scroll, dwl and Zoolander (`ext_workspace/` serves labwc, COSMIC and Jay; DriftWM uses its JSON socket; Pinnacle its gRPC socket; scroll shares Sway's driver; dwl uses its status lines or its `ipc` patch's protocol; River's, KWin's (Plasma virtual desktops) and COSMIC's protocols are generated from `protocols/*.xml`). |
 | `crates/mandara-services` | D-Bus and system service actors (MPRIS, notifications, tray, UPower, NetworkManager, polkit, audio, keyrings, …), the marketplace client and the self-updater. |
 | `crates/mandara-plugins` | The plugin runtime: manifests, the registry, `CommandSpec` and the command catalog, plugin lifecycle, the wasmtime host and the WIT contract (`wit/plugin.wit`). |
 | `crates/mandara-ui` | The shell's views: bar, panels, sidebar, launcher, OSDs, lock screen, desktop and backdrop, the UI kit and every first-party plugin (`src/plugins/`). |
 | `crates/mandara-studio` | Mandara Studio: pages, the declarative settings registry, design tokens and the plugin store. |
 | `crates/mandara-greeter` | Mandara Login, the greetd greeter (see [docs/login-manager.md](docs/login-manager.md)). |
-| `crates/mandara-media` | The pure-Rust video pipeline: WebM / IVF demuxing, AV1 decoding (rav1d), YUV conversion straight into caller buffers, the greeter's player, the desktop's frame stream and first / representative frames. No GUI types. |
+| `crates/mandara-media` | The built-in video pipeline: WebM / IVF demuxing, AV1 decoding (rav1d), YUV conversion straight into caller buffers, the greeter's player, the desktop's frame stream and first / representative frames. No GUI types. |
 | `crates/mandara-wallgen` | The procedural wallpaper engine: thirteen resolution-independent styles with generic parameter specs, OKLab palettes, recipes (TOML sidecars), deterministic row-parallel rendering, lossless WebP output through `mandara-webp` and seamless AV1 video loops through the recorder's `VideoSink`. No GUI types. The `wallpaper-generator` plugin (`crates/mandara-ui/src/plugins/wallpaper_generator.rs` and its folder: jobs, schedule, CLI) and Studio's generator (`crates/mandara-studio/src/app/wallgen_page.rs`) build on it. |
 | `crates/mandara-webp` | A pure-Rust lossless WebP (VP8L) encoder with no dependencies: generated wallpapers (searching their dither period for back references) and the plugin icons embedded in the shell. |
 | `crates/mandara-i18n` | Localization: English-keyed catalogs for twenty-one languages (`locales/*.toml`), compiled into language packs (`.mlang`, `src/pack.rs`) that ship beside the binary and download on demand (`src/packs.rs`), and the coverage tests. |
@@ -77,7 +77,7 @@ Zed's GPU-accelerated UI framework.
 | `vendor/zbus` | zbus 5.19, vendored with the fix of RUSTSEC-2026-0724 (unknown header fields and flags are ignored), which upstream released only for 6. GPUI's libraries need 5. Patch notes in `vendor/zbus/MANDARA-PATCHES.md` |
 | `xtask` | `cargo xtask`: versioning, fingerprinted builds, packaging, artwork, delta updates, the resource budget and the demo sandbox. |
 | `tools/mandara-delta` | The delta-update format and CLI, outside the workspace so plugin authors can `cargo install` it alone. |
-| `plugins/examples` | Example third-party plugins (`moon-phase`), built on their own for `wasm32-wasip2`. |
+| `plugins/examples` | Example third-party plugins (`moon-phase`, `quick-controls`), built on their own for `wasm32-wasip2`. |
 | `docs` | Guides: [Studio](docs/studio.md), [commands](docs/commands.md), [configuration](docs/configuration.md), [login manager](docs/login-manager.md), [releasing](docs/releasing.md), [development](docs/development.md), and `screenshots/`. |
 | `assets` | Brand marks, plugin icons and covers, `catalog.json` and the artwork index ([`assets/README.md`](assets/README.md)). |
 | `packaging` | The desktop entry and icon, the PAM file, the Arch `PKGBUILD` template and AUR recipes. |
@@ -85,9 +85,9 @@ Zed's GPU-accelerated UI framework.
 
 ## Build, test and check
 
-Mandara builds with stable Rust on Linux. Besides a C toolchain and
-`pkg-config`, it needs the development files for xkbcommon, Wayland,
-Vulkan, fontconfig and freetype (CI installs `build-essential pkg-config
+Mandara builds with stable Rust on Linux. Besides a C toolchain,
+`nasm` (the video codecs' AVX2 and AVX-512 code) and `pkg-config`, it needs the development files for xkbcommon, Wayland,
+Vulkan, fontconfig and freetype (CI installs `build-essential nasm pkg-config
 cmake libxkbcommon-dev libwayland-dev libvulkan-dev libfontconfig-dev
 libfreetype-dev`).
 
@@ -386,7 +386,11 @@ Things that cost real debugging time:
    Use `.opt_in()` for niche or faith-specific plugins.
 2. Call it from `register_builtin` in `crates/mandara-ui/src/plugins/mod.rs`.
    Registration must stay cheap (the startup budget test): load data when
-   the plugin is first shown.
+   the plugin is first shown. Follow the
+   [rules for plugin code](docs/performance.md#rules-for-plugin-code): each
+   plugin file starts with them, and
+   `MANDARA_PLUGIN_RULES_WRITE=1 cargo test -p mandara-ui --test plugin_rules`
+   adds them to a new one.
 3. Put it in a store category (`PLUGIN_CATEGORIES` in
    `crates/mandara-studio/src/app/store_page.rs`).
 4. Add its art in `assets/plugins/<id>/` (`icon.svg`, a 256 × 256
@@ -443,6 +447,15 @@ Add arguments with `.arg(ArgSpec::required(…))` / `ArgSpec::optional(…)`
 and examples with `.example(…)`; replies are JSON. It then shows up in
 `mandara commands`, the launcher and plugin `host::command`. Add it to
 [docs/commands.md](docs/commands.md) in its area.
+
+Decide what third-party plugins may do with it: add it to `TABLE` in
+`crates/mandara-plugins/src/shell_control.rs`, under its area and level.
+`Change` is for what a timer may do and undo; private answers and anything
+that interrupts the person need a click (`ReadAfterClick`,
+`ChangeAfterClick`); what installs, removes, runs a program, opens files or
+an address the plugin picks, trusts a device or ends the session asks (`Ask`); secrets, permissions and settings are `Never`.
+A test fails for a command that isn't in the table, and plugins can't run it.
+An `Ask` command is also listed in PLUGINS.md.
 
 ### A translated string
 
@@ -501,7 +514,18 @@ in PLUGINS.md, with no exceptions:
 When you hand the plugin over, say which passes ran, what each one fixed,
 and the measured `plugin.wasm` size.
 
-Start from [`plugins/examples/moon-phase`](plugins/examples/moon-phase). Studio →
+**Controlling the shell.** A plugin can run any command of the shell that is
+open to plugins: volume, displays, Wi-Fi, windows, looks, notes and more. Find
+the command in `mandara commands --json`; `plugin.permission` is the line for
+`plugin.toml` (`shell.control:audio`) and `plugin.level` says whether it needs
+a click or the person's yes. Run it with `broker::submit` and follow a state
+with `subscribe` instead of polling. The areas, levels and limits are in
+[Controlling the shell](PLUGINS.md#controlling-the-shell).
+
+Start from [`plugins/examples/moon-phase`](plugins/examples/moon-phase) (a
+panel, pictures, settings, a Studio tab) or
+[`plugins/examples/quick-controls`](plugins/examples/quick-controls) (a bar
+item for every edge that controls the shell). Studio →
 Plugins → Develop (`mandara studio plugins --tab develop`) shows your
 folders, the contract of your build and a validator. Publishing is a
 public GitHub repository with the `mandara-plugin` topic and a release

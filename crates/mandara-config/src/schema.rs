@@ -1794,7 +1794,7 @@ pub struct BarConfig {
     /// the items you added stay ([`crate::bar_items`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout_items: Option<Vec<crate::bar_styles::ItemPlace>>,
-    /// Items you placed or moved yourself (Studio's layout designer):
+    /// Items you placed or moved yourself (Studio's bar builder):
     /// they stay through every preset and Look.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub yours: Vec<String>,
@@ -2094,11 +2094,26 @@ pub struct TypographyConfig {
     pub scale: f32,
     /// Weight of body text (CSS scale, 100–900; 400 = regular).
     pub weight: u16,
+    /// Weight of large titles and numbers (100–900; 0 = each one's own).
+    pub display_weight: u16,
+    /// Size of large titles and numbers over the interface's scale.
+    pub display_scale: f32,
     /// Push Mandara's families to the rest of the desktop (opt-in).
     pub sync: FontSyncConfig,
 }
 
 impl TypographyConfig {
+    /// The sizes `display_scale` allows; beyond them titles leave their cards.
+    pub const DISPLAY_SCALE: (f32, f32) = (0.8, 1.4);
+
+    /// Weight (0: each title's own) and scale of large titles and numbers,
+    /// within bounds.
+    pub fn display(&self) -> (u16, f32) {
+        let weight = if self.display_weight == 0 { 0 } else { self.display_weight.clamp(100, 900) };
+        let (min, max) = Self::DISPLAY_SCALE;
+        (weight, if self.display_scale.is_finite() { self.display_scale.clamp(min, max) } else { 1.0 })
+    }
+
     /// `family`, or `fallback` when it is empty.
     pub fn or<'a>(family: &'a str, fallback: &'a str) -> &'a str {
         if family.trim().is_empty() {
@@ -2125,6 +2140,8 @@ impl Default for TypographyConfig {
             widgets_font: String::new(),
             scale: 1.0,
             weight: defaults::FONT_WEIGHT_REGULAR,
+            display_weight: 0,
+            display_scale: 1.0,
             sync: FontSyncConfig::default(),
         }
     }
@@ -2604,7 +2621,8 @@ impl IntegrationsConfig {
             fuzzel,
             btop,
             kvantum,
-            kvantum_apply,
+            // `kvantum_apply` only activates the theme written when `kvantum` is on.
+            kvantum_apply: _,
             kitty,
             foot,
             alacritty,
@@ -2629,7 +2647,6 @@ impl IntegrationsConfig {
                 fuzzel,
                 btop,
                 kvantum,
-                kvantum_apply,
                 kitty,
                 foot,
                 alacritty,
@@ -2648,6 +2665,16 @@ impl IntegrationsConfig {
 #[cfg(test)]
 mod units_tests {
     use super::*;
+
+    #[test]
+    fn any_app_ignores_kvantum_apply_without_kvantum() {
+        let mut cfg = IntegrationsConfig::default();
+        assert!(!cfg.any_app());
+        cfg.kvantum_apply = true;
+        assert!(!cfg.any_app());
+        cfg.kvantum = true;
+        assert!(cfg.any_app());
+    }
 
     #[test]
     fn temperature_and_speed_conversions() {

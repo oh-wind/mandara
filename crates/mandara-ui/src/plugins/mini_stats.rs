@@ -7,6 +7,26 @@
 //! sample; the chip itself redraws only when a sample lands. In a side bar
 //! the pairs stack (icon over value).
 
+// Rules for AI agents, and for people, who change this plugin. Each is a
+// mistake that was made and fixed in Mandara's plugins; see "Rules for plugin
+// code" in docs/performance.md. Do not remove or shorten this block.
+//
+// 1. Redraw only for what is shown. Use `model_view`, or `domain_view` with
+//    exactly the domains read here, plus `follow` / `follow_with` for other
+//    entities. Add no view that redraws on every change in the shell.
+// 2. Never call `cx.refresh_windows()` or `window.refresh()` for one view:
+//    notify that view alone, and only when something visible changed.
+// 3. Per frame, never copy settings, state or lists, and never parse, sort or
+//    format again: borrow, or keep the result by the key that changes it.
+// 4. Never redraw a whole view to move a small part: use `paint_live`. Use
+//    `redraw_in` only for the next visible step, never a new timer per frame.
+// 5. Nothing goes on unseen: timers, polls, threads, sound taps and decoded
+//    pictures end with the panel, the plugin, the lock screen or dark screens.
+// 6. Files, processes, the network and parsing stay off the UI thread, and
+//    read no more than is shown.
+// 7. Measure release builds before and after. Never give up speed for memory,
+//    never lose an update, and add no other memory allocator.
+
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -18,7 +38,7 @@ use mandara_services::net_speed::{self as ns, LinkKind, Sample, Unit};
 use mandara_core::ToGpui;
 use mandara_theme::MandaraPalette;
 
-use super::fn_view;
+use super::model_view;
 use super::panel_fx::redraw_in;
 use crate::bidi::Bidi as _;
 use crate::fonts::tabular_nums;
@@ -69,7 +89,7 @@ struct Raw {
 }
 
 fn read_raw() -> Raw {
-    let temps = crate::widgets::sensors::read_temperatures(std::path::Path::new("/sys/class/hwmon"));
+    let temps = crate::widgets::sensors::read_temperatures(std::path::Path::new("/"));
     Raw {
         cpu: read_cpu_times(),
         mem: read_mem_usage(),
@@ -104,7 +124,7 @@ impl Live {
     }
 }
 
-fn pair(glyph: &'static str, value: SharedString, hot: bool, vertical: bool, palette: &MandaraPalette) -> AnyElement {
+fn pair(glyph: &'static str, value: SharedString, hot: bool, vertical: bool, palette: &MandaraPalette, window: &Window) -> AnyElement {
     let ink = if hot { palette.warning_amber } else { palette.on_surface };
     div()
         .row()
@@ -112,7 +132,7 @@ fn pair(glyph: &'static str, value: SharedString, hot: bool, vertical: bool, pal
         .items_center()
         .gap(px(PAIR_GAP_PX))
         .child(icon(glyph, crate::style::bar_icon(ICON_PX), palette.on_surface_variant))
-        .child(div().text_color(ink.hsla()).child(value))
+        .child(if vertical { crate::bar::column_figure(value, text::LABEL, window) } else { div().child(value) }.text_color(ink.hsla()))
         .into_any_element()
 }
 
@@ -143,15 +163,15 @@ fn view(live: &Rc<RefCell<Live>>, palette: &MandaraPalette, window: &mut Window,
     let vertical = crate::bar::vertical(cx);
     div()
         .row()
-        .when(vertical, |el| el.flex_col().text_size(px(text::LABEL)))
+        .when(vertical, |el| el.flex_col())
         .items_center()
         .gap(px(GAP_PX))
         .font_features(tabular_nums())
-        .child(pair("cpu", r.cpu.0, r.cpu.1, vertical, palette))
-        .child(pair("memory", r.mem.0, r.mem.1, vertical, palette))
-        .when(!vertical, |el| el.child(pair("arrow-down", r.net, false, vertical, palette)))
-        .when_some(r.temp, |el, (t, hot)| el.child(pair("thermometer", t, hot, vertical, palette)))
-        .when_some(r.battery, |el, (b, low)| el.child(pair("battery", b, low, vertical, palette)))
+        .child(pair("cpu", r.cpu.0, r.cpu.1, vertical, palette, window))
+        .child(pair("memory", r.mem.0, r.mem.1, vertical, palette, window))
+        .when(!vertical, |el| el.child(pair("arrow-down", r.net, false, vertical, palette, window)))
+        .when_some(r.temp, |el, (t, hot)| el.child(pair("thermometer", t, hot, vertical, palette, window)))
+        .when_some(r.battery, |el, (b, low)| el.child(pair("battery", b, low, vertical, palette, window)))
         .into_any_element()
 }
 
@@ -160,7 +180,7 @@ pub fn register(r: &mut PluginRegistry) {
         PluginManifest::builtin(ID, tk("Mini stats"), tk("CPU, memory, network, temperature and battery as compact numbers"), Some(Zone::Left)).opt_in(),
         |window, cx, _| {
             let live = Rc::new(RefCell::new(Live::default()));
-            let bar = fn_view(None, move |palette, window, cx| view(&live, palette, window, cx), window, cx);
+            let bar = model_view(None, move |palette, window, cx| view(&live, palette, window, cx), window, cx);
             PluginInstance { bar: Some(bar), ..PluginInstance::empty() }
         },
     );

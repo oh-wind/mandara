@@ -16,6 +16,26 @@
 //! `MANDARA_RESOURCES_DEMO=1` swaps every hardware reading for the calm,
 //! fictional values in [`demo`] (docs screenshots).
 
+// Rules for AI agents, and for people, who change this plugin. Each is a
+// mistake that was made and fixed in Mandara's plugins; see "Rules for plugin
+// code" in docs/performance.md. Do not remove or shorten this block.
+//
+// 1. Redraw only for what is shown. Use `model_view`, or `domain_view` with
+//    exactly the domains read here, plus `follow` / `follow_with` for other
+//    entities. Add no view that redraws on every change in the shell.
+// 2. Never call `cx.refresh_windows()` or `window.refresh()` for one view:
+//    notify that view alone, and only when something visible changed.
+// 3. Per frame, never copy settings, state or lists, and never parse, sort or
+//    format again: borrow, or keep the result by the key that changes it.
+// 4. Never redraw a whole view to move a small part: use `paint_live`. Use
+//    `redraw_in` only for the next visible step, never a new timer per frame.
+// 5. Nothing goes on unseen: timers, polls, threads, sound taps and decoded
+//    pictures end with the panel, the plugin, the lock screen or dark screens.
+// 6. Files, processes, the network and parsing stay off the UI thread, and
+//    read no more than is shown.
+// 7. Measure release builds before and after. Never give up speed for memory,
+//    never lose an update, and add no other memory allocator.
+
 pub(crate) mod demo;
 mod bar;
 mod temperature_rows;
@@ -39,12 +59,13 @@ use mandara_services::processes::{Process, Sampler};
 use mandara_theme::{Color, MandaraPalette};
 use serde_json::json;
 
-use super::fn_view;
+use super::model_view;
 use super::panel_fx::{
     HEADER_H, History, LINK_H_PX, LINK_HOVER_ALPHA, LINK_PAD_X_PX, PERCENT_STEP, PanelShape, SECTION_H_PX, SMALL_ICON_PX, ViewSet, chip,
-    glass_card, header, meter, partner, percent_text, readable, redraw_in, section, sparkline,
+    glass_card, header, meter, partner, percent_text, readable, section, sparkline,
 };
 use crate::bidi::Bidi as _;
+use crate::style::DisplayText as _;
 use crate::fonts::{fonts, tabular_nums};
 use crate::icons::icon;
 use crate::kit::{card, reveal, text, tokens};
@@ -851,17 +872,22 @@ fn uptime() -> Option<String> {
     if demo::active() { Some(format_uptime(demo::uptime_secs())) } else { crate::widgets::system::uptime() }
 }
 
+/// A sample is due this far into the period: the ticks that ask for one
+/// come a little early or late.
+const DUE_SHARE: f32 = 0.75;
+
 /// Starts a background sample when one is due; notifies the plugin's
-/// views when it lands.
-fn refresh(live: &Rc<RefCell<Live>>, cx: &mut App) {
+/// views when it lands. Whether it began one.
+fn refresh(live: &Rc<RefCell<Live>>, cx: &mut App) -> bool {
     let (sampler, want_disks) = {
         let mut l = live.borrow_mut();
         let tuning = l.tuning;
-        if l.in_flight || l.sampled_at.is_some_and(|t| t.elapsed() < tuning.sample_every) {
-            return;
+        if l.in_flight || l.sampled_at.is_some_and(|t| t.elapsed() < tuning.sample_every.mul_f32(DUE_SHARE)) {
+            return false;
         }
         l.in_flight = true;
-        let sampler = l.sampler.get_or_insert_with(|| Arc::new(Mutex::new(Sampler::new()))).clone();
+        l.sampled_at = Some(Instant::now());
+        let sampler = l.sampler.get_or_insert_with(|| Arc::new(Mutex::new(Sampler::light()))).clone();
         (sampler, l.disks_at.is_none_or(|t| t.elapsed() >= tuning.disks_every))
     };
     let executor = cx.background_executor().clone();
@@ -879,7 +905,6 @@ fn refresh(live: &Rc<RefCell<Live>>, cx: &mut App) {
                 l.disks = disks;
                 l.disks_at = Some(Instant::now());
             }
-            l.sampled_at = Some(Instant::now());
             l.in_flight = false;
             l.generation += 1;
             l.record_gpus();
@@ -888,6 +913,7 @@ fn refresh(live: &Rc<RefCell<Live>>, cx: &mut App) {
         views.notify_async(cx);
     })
     .detach();
+    true
 }
 
 /// Marks the panel as on screen and, once, starts a watchdog that drops
@@ -1072,23 +1098,39 @@ fn tile(
                 .items_center()
                 .gap(px(ROW_GAP_PX))
                 .child(icon(icon_name, TILE_ICON_PX, from))
-                .child(div().flex_1().text_size(px(text::BODY_S)).font_weight(FontWeight::MEDIUM).text_color(palette.on_surface_variant.hsla()).child(label))
-                .when_some(corner, |el, c| {
-                    el.child(div().text_size(px(text::LABEL)).font_features(tabular_nums()).text_color(palette.on_surface_variant.hsla()).child(crate::bidi::paragraph(c)))
-                }),
+                .child(div().flex_1().min_w(px(0.0)).truncate().text_size(px(text::BODY_S)).font_weight(FontWeight::MEDIUM).text_color(palette.on_surface_variant.hsla()).child(label)),
         )
         .child(
             div()
                 .mt(px(TILE_VALUE_TOP_PX))
-                // The number, then its unit, in every language.
-                .ltr_row()
-                .when(crate::bidi::rtl(), |el| el.justify_end())
+                .row()
                 .items_end()
-                .gap(px(UNIT_GAP_PX))
-                .font_family(display)
-                .font_features(tabular_nums())
-                .child(div().text_size(px(TILE_VALUE_PX)).line_height(px(TILE_VALUE_LINE_PX)).font_weight(FontWeight::MEDIUM).child(percent_number(value)))
-                .child(div().pb(px(TILE_UNIT_NUDGE_PX)).text_size(px(TILE_UNIT_PX)).font_weight(FontWeight::MEDIUM).text_color(palette.on_surface_variant.hsla()).child("%")),
+                .gap(px(ROW_GAP_PX))
+                .child(
+                    div()
+                        .flex_none()
+                        // The number, then its unit, in every language.
+                        .ltr_row()
+                        .items_end()
+                        .gap(px(UNIT_GAP_PX))
+                        .font_family(display)
+                        .font_features(tabular_nums())
+                        .child(div().display_text(TILE_VALUE_PX, FontWeight::MEDIUM).line_height(px(TILE_VALUE_LINE_PX)).child(percent_number(value)))
+                        .child(div().pb(px(TILE_UNIT_NUDGE_PX)).text_size(px(TILE_UNIT_PX)).font_weight(FontWeight::MEDIUM).text_color(palette.on_surface_variant.hsla()).child("%")),
+                )
+                // Beside the number, where a wide font or a long language
+                // has the room its title line lacks.
+                .when_some(corner, |el, c| {
+                    el.child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .pb(px(TILE_UNIT_NUDGE_PX))
+                            .row()
+                            .justify_end()
+                            .child(div().min_w(px(0.0)).truncate().text_size(px(text::LABEL)).font_features(tabular_nums()).text_color(palette.on_surface_variant.hsla()).child(crate::bidi::paragraph(c))),
+                    )
+                }),
         )
         .child(div().text_size(px(text::LABEL)).font_features(tabular_nums()).text_color(palette.on_surface_variant.hsla()).truncate().child(crate::bidi::paragraph(detail)))
         .child(div().flex_1())
@@ -1251,7 +1293,9 @@ fn temperatures(temps: &[ComponentTemp], labels: &[TempLabels], shown: usize, pa
     }))
 }
 
-/// A small text link pill (`+3 more`, `All processes`).
+/// A small text link pill (`+3 more`, `All processes`) at the end of a
+/// section's header. Its text ends where the section does; only the hover
+/// fill reaches past it.
 fn link(id: &'static str, palette: &MandaraPalette) -> gpui::Stateful<gpui::Div> {
     let fg = readable(palette.primary, palette);
     let hover = fg.with_alpha(LINK_HOVER_ALPHA);
@@ -1259,6 +1303,7 @@ fn link(id: &'static str, palette: &MandaraPalette) -> gpui::Stateful<gpui::Div>
         .id(id)
         .h(px(LINK_H_PX))
         .px(px(LINK_PAD_X_PX))
+        .map(|el| if crate::bidi::rtl() { el.ml(px(-LINK_PAD_X_PX)) } else { el.mr(px(-LINK_PAD_X_PX)) })
         .rounded_full()
         .row()
         .items_center()
@@ -1543,7 +1588,6 @@ fn panel_view(p: PanelCx, live: Rc<RefCell<Live>>, size_cell: Rc<Cell<gpui::Size
             live.borrow_mut().tuning = Tuning::of(cx);
             panel_seen(&live, cx);
             refresh(&live, cx);
-            redraw_in(live.borrow().tuning.sample_every, window, cx);
         }
         let units = crate::state::config(cx).read(cx).get().units();
         let display = fonts(cx).display;
@@ -1599,7 +1643,7 @@ fn panel_view(p: PanelCx, live: Rc<RefCell<Live>>, size_cell: Rc<Cell<gpui::Size
 /// The sidebar card: CPU and memory with their sparklines and the first
 /// disks, from `side_live`.
 fn sidebar_card(side_live: Rc<RefCell<Live>>, window: &mut Window, cx: &mut App) -> gpui::AnyView {
-    fn_view(
+    model_view(
         None,
         move |palette, window, cx| {
             let (cpu, mem) = {
@@ -1705,12 +1749,19 @@ pub fn register(r: &mut PluginRegistry) {
             })
             .detach();
         }
-        let panel = fn_view(None, panel_view(panel_cx.clone(), live.clone(), size_cell.clone()), window, cx);
+        let panel = model_view(None, panel_view(panel_cx.clone(), live.clone(), size_cell.clone()), window, cx);
         let sidebar = sidebar_card(live.clone(), window, cx);
         let samples = crate::hub::resources_entity(cx);
-        for view in [&panel, &sidebar] {
-            super::follow(view, &samples, cx);
-        }
+        super::follow(&sidebar, &samples, cx);
+        // One redraw per period: with the panel's own sample when it is
+        // due, else for the new CPU and memory numbers alone.
+        let (sampled, context) = (live.clone(), panel_cx.clone());
+        super::follow_with(&panel, &samples, move |_, cx| {
+            if context.progress() <= 0.0 {
+                return false;
+            }
+            !refresh(&sampled, cx)
+        }, cx);
         PluginInstance {
             bar: Some(bar),
             panel: Some(PanelSpec { view: panel, size: size_cell }),

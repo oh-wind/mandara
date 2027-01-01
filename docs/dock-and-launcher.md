@@ -18,10 +18,10 @@
   apps on a chromatic-glass strip at the bottom, left or right of each
   display, with freestanding icons (no per-icon plate), spring magnification,
   open-app dots, notification and progress badges, and launch and attention
-  feedback. Pick a **Spring feel** (Crisp, Fluid, Taut or Off), turn
-  **Auto-squircle** on to bake irregular theme icons into a disk-cached
-  128×128 tile, and choose what a click does (focus/cycle or minimize/restore)
-  in Studio → Dock.
+  feedback. In Studio → Dock, pick a **Spring feel** (Crisp, Fluid, Taut or
+  Off) under **Layout**, turn **Auto-squircle** on under **Appearance** to
+  bake irregular theme icons into a disk-cached 128×128 tile, and choose what
+  a click does (focus/cycle or minimize/restore) under **Behaviour**.
   - **Animations:** launching apps bounce, pulse or send out ripples until
     their first window appears; apps asking for attention bounce, pulse or
     wiggle; open-app dots grow in and shrink away; an icon dips when one of
@@ -57,7 +57,7 @@
     locked with an explanation when the compositor cannot minimize windows,
     including on Niri. Unpinning a
     running app keeps its icon until it quits.
-  - **Add app…** (Studio → Dock, or right-click the dock) searches your
+  - **Add app…** (Studio → Dock → Apps, or right-click the dock) searches your
     installed apps. Drag icons to reorder, drag a running app in among
     your pinned apps to keep it, or drag one away from the dock to remove
     it with a poof. Running apps that aren't pinned can be dragged among
@@ -66,7 +66,8 @@
     drag it anywhere among your pinned apps (or `mandara msg dock move
     launcher 2`), remove it from its right-click menu or by dragging it
     away, and bring it back with **Keep the launcher in the Dock** in the
-    dock's own right-click menu or **Add the launcher** in Studio → Dock.
+    dock's own right-click menu or **Add the launcher** in Studio → Dock →
+    Apps.
     It opens the launcher and wears the bar's launcher icon. Docks from
     before 0.23 keep their button where it was (first, or after the pinned
     apps when it sat at the end).
@@ -120,19 +121,29 @@
   seconds if a drive does not respond.
   It learns what you open (frecency, kept on this computer, with up to 1,024
   recent ranking entries), shows pinned
-  and recent apps first, and lists desktop actions (*New Private Window*).
+  and recent apps first (drag a pinned one onto another to give it that
+  place), and lists desktop actions (*New Private Window*).
+  **An app's own menu:** right-click an app, or press the **Menu** key or
+  **Shift+F10** on the selected one, in every look. It has *Open*, *New
+  Window* when the app already runs and *Open* would bring its window
+  forward, the app's own actions (*New Private Window*, *Open Profile
+  Manager*…) in your language when the app translates them, *Keep in Dock* or
+  *Remove from Dock* while the dock is on, and *Pin in Launcher* or *Unpin
+  from Launcher* (also Ctrl+P). ↑ and ↓, Home and End move through it and
+  Enter runs an entry; Esc or a click beside it closes only the menu, and
+  typing goes on with the search. Pinning leaves the launcher open.
   **Everyday words:** *Files*, *File manager* and *Folders* find skwir,
   Mandara's Files app, and *Music*, *Music player* and *Songs* find Playhead,
   its Music app, in English and in the language you use Mandara in,
   and typing a whole one of them (`files`, `file manager`, `folders`, not
   just `file`) ranks it like an app with that exact name, in every look.
   Turn it off with
-  *Find apps by everyday words* in Studio → Launcher → Search & results
+  *Find apps by everyday words* in Studio → Launcher → Search
   (`mandara msg launcher synonyms off`, `[launcher] app_synonyms`); apps
   then answer only to their own names, keywords and desktop ids (skwir to
   `org.skwir.skwir`). skwir is also offered
   for folders in Studio → Applications → Defaults whenever it's installed.
-  **Type in the overview** (Studio → Launcher, off by default): on Niri and
+  **Type in the overview** (Studio → Launcher → Behaviour, off by default): on Niri and
   Umbriel, typing while the compositor's own overview is open opens the
   launcher with what you typed. The arrow keys still move through the
   overview, Esc and Enter close it, and your compositor shortcuts keep
@@ -142,22 +153,24 @@
   the top or bottom edge at the left, middle or right. On the bar's edge it
   grows out of the bar like a panel (flares on the edge frame, a floating
   card under pills or the island), optionally out of the launcher button
-  itself. Pick the spot on a screen diagram in Studio → Launcher, or run
+  itself. Pick the spot on a screen diagram in Studio → Launcher → Placement, or run
   `mandara msg launcher placement top-left`. The launcher button in the bar
-  shows Mandara's logo in colour; Studio → Launcher → Button icon swaps it
+  shows Mandara's logo in colour; Studio → Launcher → Looks → Button icon swaps it
   for a bundled icon, your distribution's logo, any icon from your theme or
   your own image (`[appearance] launcher_icon`). Every app icon in the
   launcher, the dock and its Applications drawer sits on one shape, a
   squircle by default, so icons themes draw as squares, circles or free
   shapes read as one set; pick Circle, or Theme's own to keep each icon as
-  drawn (Studio → Launcher → App icon shape, `[appearance] app_icon_shape`).
-  **Three looks, one click each** (Studio → Launcher → Launcher looks, or
+  drawn (Studio → Launcher → Results → App icon shape, `[appearance] app_icon_shape`).
+  **Three looks, one click each** (Studio → Launcher → Looks, or
   `mandara msg launcher look classic|grid|beacon`; `launcher looks` lists
   them): **Classic** is the list drawer above (the default). **Grid** shows
   every app as a large icon with its name, in as many columns as fit, with
   All / Pinned / category chips on top; arrows move in two dimensions,
   Tab switches the category, and the tiles reflow with a spring as you
-  type. **Beacon** is a centred glass search bar in the upper part of the
+  type. It opens on All, or on your pinned apps with *First page* (Studio →
+  Launcher → Results, `[launcher.look] grid_page = "pinned"`), and typing
+  searches every app from either. **Beacon** is a centred glass search bar in the upper part of the
   screen, in the style of macOS Spotlight: round mode buttons beside it
   (Apps, Files, Actions, Clipboard, or Ctrl+1–4) and the results under it,
   grouped under a Top hit and headings by kind, once you type. Any look's

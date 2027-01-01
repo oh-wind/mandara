@@ -12,6 +12,9 @@ use super::{Control, Section, Setting, s, span};
 
 /// Group names.
 pub const APPEARANCE: &str = tk("Appearance");
+/// The bar's edge: its corners, rim and shadow.
+pub const BAR_EDGE: &str = tk("Border & shadow");
+pub const BAR_TEXT: &str = tk("Text & icons");
 pub const PANELS: &str = tk("Drop-down panels");
 /// How drop-down panels open (animation and spring).
 pub const PANEL_MOTION: &str = tk("Panel animation");
@@ -106,19 +109,19 @@ const HANGS_FROM_BAR: &str = tk("Edge-frame panels hang from the bar");
 const FLOATING_SIDE_ONLY: &str = tk("Floating side panels only");
 const FLARED_FLUSH: &str = tk("Flush side panels join the edge frame with flares");
 const CUSTOM_SPRING_OFF: &str = tk("Turn on Custom spring first");
-const SIDE_BAR_FRAME: &str = tk("A side bar is always an edge frame");
+const SIDE_BAR_FRAME: &str = tk("A bar on a side edge is always an edge frame");
 const COMPACT_ONLY: &str = tk("Hairline and micro pill only");
 const HAIRLINE_ONLY: &str = tk("Hairline style only");
 const NOTCH_ONLY: &str = tk("Notch style only");
 const ATTACHED_ONLY: &str = tk("Edge frame, hairline and notch only");
-const SIDE_BAR_WIDTH_INSTEAD: &str = tk("A side bar uses Side bar width");
+const SIDE_BAR_WIDTH_INSTEAD: &str = tk("A bar on a side edge uses Width on a side edge");
 const COMPACT_HEIGHT_INSTEAD: &str = tk("This style uses Compact height");
 const SIDE_BAR_ONLY: &str = tk("Left or right bar only");
 const FRAME_FIRST: &str = tk("Turn on Screen frame first");
-const FRAMED_STYLES: &str = tk("Side bar, edge frame and hairline only");
+const FRAMED_STYLES: &str = tk("A bar on a side edge, edge frame and hairline only");
 const ITEM_CAPSULES_FIRST: &str = tk("Turn on Item capsules first");
 const COMPACT_INSET: &str = tk("The hairline and the micro pill keep a fine inset");
-const SIDE_BAR_STAYS: &str = tk("A side bar always stays on screen");
+const SIDE_BAR_STAYS: &str = tk("A bar on a side edge always stays on screen");
 /// `bar.right_click_gaps` on a full-width bar (or a side bar).
 pub const NO_GAPS: &str =
     tk("Only split bars have gaps: glass pills, island, micro pill and notch");
@@ -233,7 +236,7 @@ pub fn entries() -> Vec<Setting> {
             Bars,
             LAYOUT,
             "/bar/vertical_width",
-            tk("Side bar width"),
+            tk("Width on a side edge"),
             tk("Width of a left or right bar"),
             span(ranges::BAR_VERTICAL_WIDTH, " px"),
         ),
@@ -243,7 +246,7 @@ pub fn entries() -> Vec<Setting> {
             "/bar/screen_frame",
             tk("Screen frame"),
             tk(
-                "A thin border round the whole display, joined to a side bar or a flush edge frame or hairline; it reserves no space of its own",
+                "A thin border round the whole display, joined to a bar on a side edge or a flush edge frame or hairline; it reserves no space of its own",
             ),
             Toggle,
         ),
@@ -334,7 +337,7 @@ pub fn entries() -> Vec<Setting> {
         ),
         s(
             Bars,
-            APPEARANCE,
+            BAR_EDGE,
             "/bar/rim_width",
             tk("Rim width"),
             tk("Thickness of the glass edge highlight"),
@@ -342,7 +345,7 @@ pub fn entries() -> Vec<Setting> {
         ),
         s(
             Bars,
-            APPEARANCE,
+            BAR_EDGE,
             "/bar/rim_intensity",
             tk("Rim intensity"),
             tk("Strength of the glass edge highlight and shade"),
@@ -350,7 +353,7 @@ pub fn entries() -> Vec<Setting> {
         ),
         s(
             Bars,
-            APPEARANCE,
+            BAR_EDGE,
             "/bar/shadow",
             tk("Shadow"),
             tk("A soft shadow under the bar"),
@@ -358,7 +361,7 @@ pub fn entries() -> Vec<Setting> {
         ),
         s(
             Bars,
-            APPEARANCE,
+            BAR_EDGE,
             "/bar/shadow_strength",
             tk("Shadow strength"),
             tk("How dark the bar's shadow is"),
@@ -366,7 +369,7 @@ pub fn entries() -> Vec<Setting> {
         ),
         s(
             Bars,
-            APPEARANCE,
+            BAR_TEXT,
             "/bar/text_scale",
             tk("Text size"),
             tk("Bar text relative to the interface text size"),
@@ -374,7 +377,7 @@ pub fn entries() -> Vec<Setting> {
         ),
         s(
             Bars,
-            APPEARANCE,
+            BAR_TEXT,
             "/bar/icon_scale",
             tk("Icon size"),
             tk("Bar icons relative to their designed size"),
@@ -382,7 +385,7 @@ pub fn entries() -> Vec<Setting> {
         ),
         s(
             Bars,
-            APPEARANCE,
+            BAR_TEXT,
             "/bar/font_weight",
             tk("Text weight"),
             tk("Weight of bar text; items keep their own emphasis"),

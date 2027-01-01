@@ -22,6 +22,8 @@
 //!   re-entrantly).
 //! * `settings:<pointer>`: the appearance settings granted, read now and
 //!   changed in one config update a tick ([`settings`]).
+//! * `shell.read:<area>` and `shell.control:<area>`: the shell's own
+//!   commands, one area at a time ([`shell`]).
 //! * `windows.*`, `workspaces.*`, `system.read`, `osd.show` and
 //!   `theme.control` through the shell's own documented commands (the same
 //!   JSON `mandara msg` returns), never a command line the plugin wrote.
@@ -32,6 +34,8 @@
 //! Directory listings run on the background executor; network requests on
 //! short-lived threads. Results for a plugin that unloaded or cancelled
 //! are dropped.
+
+// AI agents: follow the rules for plugin code in docs/performance.md.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -44,7 +48,7 @@ use mandara_plugins::wasm::{ImageEntry, ImageOrigin, RenderContext, Request, Sur
 use serde_json::{Value, json};
 
 use super::{after_call, discovered, instance, loaded, views_of};
-use crate::hub::hub;
+use crate::hub::{Domains, hub};
 
 pub(crate) mod live;
 mod budget;
@@ -52,6 +56,13 @@ mod files;
 mod queue;
 pub mod relay;
 pub mod settings;
+mod shell;
+pub(super) use shell::QUESTION_OPEN;
+
+/// A state a plugin may follow changed by itself ([`shell::changed_now`]).
+pub(crate) fn state_changed(command: &'static str, cx: &mut App) {
+    shell::changed_now(command, cx);
+}
 
 /// Most items one page of a listing returns.
 pub const MAX_PAGE: usize = 60;
@@ -287,7 +298,7 @@ fn run(plugin: &str, r: &Request, cx: &mut App) -> Option<Result<Value, String>>
     // Studio runs plugin tabs without the shell's services.
     let shell_only = matches!(
         r.capability,
-        Capability::MediaRead | Capability::MediaControl | Capability::Notify | Capability::Events | Capability::WindowsRead | Capability::WindowsControl | Capability::WorkspacesRead | Capability::WorkspacesControl | Capability::SystemRead | Capability::Osd | Capability::WallpaperLive
+        Capability::MediaRead | Capability::MediaControl | Capability::Notify | Capability::Events | Capability::WindowsRead | Capability::WindowsControl | Capability::WorkspacesRead | Capability::WorkspacesControl | Capability::SystemRead | Capability::Osd | Capability::WallpaperLive | Capability::ShellRead(_) | Capability::ShellControl(_)
     );
     if shell_only && crate::hub::try_hub(cx).is_none() {
         return Some(Err("this works in the shell, not in Studio".into()));
@@ -359,6 +370,7 @@ fn run(plugin: &str, r: &Request, cx: &mut App) -> Option<Result<Value, String>>
             }
         }
         (Capability::Settings(scope), _) => return settings::run(plugin, scope, r, cx),
+        (Capability::ShellRead(_) | Capability::ShellControl(_), _) => return shell::run(plugin, r, cx),
         (Capability::Call(callee), _) => {
             // Next tick: the callee may call back without re-entering.
             let (caller, callee, op, payload, id) = (plugin.to_string(), callee.clone(), op.to_string(), r.payload.clone(), r.id);
@@ -418,6 +430,8 @@ fn run(plugin: &str, r: &Request, cx: &mut App) -> Option<Result<Value, String>>
                 Err("only https:// addresses without a user name or password".into())
             }
         }
+        // On some screens it would lie over the shell's question.
+        (Capability::Osd, "show") if crate::plugin_question::is_open(cx) => Err(mandara_i18n::t(QUESTION_OPEN).into()),
         (Capability::Osd, "show") => {
             let title = clip(&text(&r.payload, "title"), MAX_OSD_TITLE);
             if title.trim().is_empty() {
@@ -560,7 +574,15 @@ fn subscribe_media(plugin: &str, id: u64, cx: &mut App) {
     MEDIA_SUBS.with(|s| s.borrow_mut().entry(plugin.to_string()).or_default().push(id));
     let watching = MEDIA_WATCH.with(|w| w.borrow().is_some());
     if !watching {
-        let subscription = cx.observe(&hub(cx), |_, cx| media_changed(cx));
+        let hub = hub(cx);
+        let mut seen = hub.read(cx).revision(Domains::MEDIA);
+        let subscription = cx.observe(&hub, move |hub, cx| {
+            // The hub speaks for every service; only the player's news counts.
+            let now = hub.read(cx).revision(Domains::MEDIA);
+            if std::mem::replace(&mut seen, now) != now {
+                media_changed(cx);
+            }
+        });
         MEDIA_WATCH.with(|w| *w.borrow_mut() = Some((subscription, Value::Null)));
     }
     // The first update is the state now.
@@ -568,7 +590,7 @@ fn subscribe_media(plugin: &str, id: u64, cx: &mut App) {
     deliver(plugin, id, Ok(snapshot), cx);
 }
 
-/// The hub changed: send the new track to every subscriber when it
+/// The player changed: send the new track to every subscriber when it
 /// differs from the last one sent (positions move without notifying).
 fn media_changed(cx: &mut App) {
     let key = hub(cx).read(cx).media.as_ref().map(|m| json!([m.status as u8, m.title, m.artist, m.album, m.length.map(|l| l.as_millis() as u64), m.position.as_millis() as u64, m.volume, m.art_path]));
@@ -866,6 +888,8 @@ fn call_plugin(caller: &str, callee: &str, op: &str, payload: &serde_json::Map<S
         None => Err(format!("`{callee}` couldn't be loaded")),
     };
     after_call(callee, &shared, cx);
+    // The call may have changed what the plugin shows.
+    views_of(callee).notify(cx);
     let body = answer?;
     serde_json::from_str(&body).map_err(|_| format!("`{callee}` answered with invalid JSON"))
 }
@@ -901,7 +925,9 @@ fn topic_value(topic: &str, cx: &mut App) -> Value {
         "wallpaper" => json!({ "name": cfg.wallpaper.path.as_deref().map(file_name) }),
         "windows" => run(&["window", "list"], cx),
         "workspaces" => run(&["workspace", "list"], cx),
-        "power" => run(&["power", "status"], cx),
+        // `power status` answers later, from a thread, which a look at the
+        // state now can't wait for: the topic has no value, so nothing runs.
+        "power" => Value::Null,
         "live-wallpaper" => live::snapshot(cx),
         _ => Value::Null,
     }
@@ -982,6 +1008,7 @@ pub(super) fn stop(plugin: &str, ids: &[u64], cx: &mut App) {
     files::stop(plugin, Some(ids));
     relay::stop(plugin, Some(ids));
     settings::stop(plugin, Some(ids));
+    shell::stop(plugin, Some(ids), cx);
     MEDIA_SUBS.with(|s| {
         let mut s = s.borrow_mut();
         if let Some(list) = s.get_mut(plugin) {
@@ -1010,6 +1037,7 @@ pub(super) fn forget(plugin: &str, cx: &mut App) {
     files::stop(plugin, None);
     relay::stop(plugin, None);
     settings::stop(plugin, None);
+    shell::stop(plugin, None, cx);
     super::launcher_updates::all(cx);
     MEDIA_SUBS.with(|s| s.borrow_mut().remove(plugin));
     EVENT_SUBS.with(|s| s.borrow_mut().remove(plugin));

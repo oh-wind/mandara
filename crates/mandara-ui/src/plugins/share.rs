@@ -14,6 +14,26 @@
 //! (`[plugins.settings.share]`): `minutes`, `once`. Commands:
 //! `share clipboard|text|file|screenshot|stop|status`.
 
+// Rules for AI agents, and for people, who change this plugin. Each is a
+// mistake that was made and fixed in Mandara's plugins; see "Rules for plugin
+// code" in docs/performance.md. Do not remove or shorten this block.
+//
+// 1. Redraw only for what is shown. Use `model_view`, or `domain_view` with
+//    exactly the domains read here, plus `follow` / `follow_with` for other
+//    entities. Add no view that redraws on every change in the shell.
+// 2. Never call `cx.refresh_windows()` or `window.refresh()` for one view:
+//    notify that view alone, and only when something visible changed.
+// 3. Per frame, never copy settings, state or lists, and never parse, sort or
+//    format again: borrow, or keep the result by the key that changes it.
+// 4. Never redraw a whole view to move a small part: use `paint_live`. Use
+//    `redraw_in` only for the next visible step, never a new timer per frame.
+// 5. Nothing goes on unseen: timers, polls, threads, sound taps and decoded
+//    pictures end with the panel, the plugin, the lock screen or dark screens.
+// 6. Files, processes, the network and parsing stay off the UI thread, and
+//    read no more than is shown.
+// 7. Measure release builds before and after. Never give up speed for memory,
+//    never lose an update, and add no other memory allocator.
+
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -32,14 +52,14 @@ use mandara_theme::{Color, MandaraPalette};
 use serde_json::{Value, json};
 
 use super::extras::{Flash, caption, toast};
-use super::model_view as fn_view;
+use super::model_view;
 use super::panel_fx::{
     ANGLE_DIAGONAL_DEG, EXPIRY_MARGIN, HEADER_H, SMALL_ICON_PX, ViewSet, WASH_FAINT, WASH_SOFT, alpha, dot_ring, empty_state, glass_card, header, icon_chip, partner, pill_button,
     readable, redraw_in, wash,
 };
 use crate::bidi::Bidi as _;
 use crate::fonts::{fonts, tabular_nums};
-use crate::icons::icon;
+use crate::icons::{breathing_icon, icon};
 use crate::kit::{reveal, text, tokens};
 use crate::widgets::system::format_bytes;
 
@@ -180,7 +200,7 @@ fn prepare(source: Source, ttl: Duration, once: bool) -> Result<(Share, Option<Q
     let side = (THUMB_PX * THUMB_DECODE_SCALE) as u32;
     let thumb = match (item.kind, item.image_data(), &item.path) {
         (Kind::Image, Some(bytes), _) => image::load_from_memory(&bytes).ok().map(|i| thumbnail(i, side)),
-        (Kind::Image, None, Some(path)) => image::open(path).ok().map(|i| thumbnail(i, side)),
+        (Kind::Image, None, Some(path)) => mandara_media::picture::open_image(path).ok().map(|i| thumbnail(i, side)),
         _ => None,
     };
     let share = sh::start(item, ttl, once)?;
@@ -347,7 +367,7 @@ fn item_card(a: &Active, palette: &MandaraPalette) -> AnyElement {
     let item = &a.share.item;
     let lead: AnyElement = match &a.thumb {
         Some(image) => img(ImageSource::Render(image.clone())).size(px(THUMB_PX)).flex_none().rounded(px(crate::style::radius(THUMB_RADIUS_PX))).object_fit(ObjectFit::Cover).into_any_element(),
-        None => icon_chip(kind_glyph(item.kind), accent, THUMB_PX).into_any_element(),
+        None => icon_chip(kind_glyph(item.kind), accent, THUMB_PX, palette).into_any_element(),
     };
     let text_item = item.kind == Kind::Text;
     glass_card(palette)
@@ -481,7 +501,7 @@ fn big_button(id: &'static str, glyph: &'static str, title: &'static str, hint: 
         .items_center()
         .justify_center()
         .gap(px(tokens::XS))
-        .child(icon_chip(glyph, accent, BIG_ICON_PX))
+        .child(icon_chip(glyph, accent, BIG_ICON_PX, palette))
         .child(div().mt(px(tokens::XS)).text_size(px(text::BODY)).font_weight(FontWeight::SEMIBOLD).child(title))
         .child(caption(hint, palette))
         .on_click(move |_, _, cx| on_click(cx))
@@ -518,17 +538,25 @@ fn idle_view(palette: &MandaraPalette, cx: &App) -> Vec<AnyElement> {
 
 // ── Views ────────────────────────────────────────────────────────────────
 
-fn bar_view(palette: &MandaraPalette, window: &mut Window, cx: &mut App) -> AnyElement {
+fn bar_view(palette: &MandaraPalette, window: &mut Window, _: &mut App) -> AnyElement {
     let m = model();
     m.borrow().views.track(window);
     if m.borrow().active.is_none() {
         return div().into_any_element();
     }
-    redraw_in(PULSE_FRAME, window, cx);
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f32() % PULSE_PERIOD_S).unwrap_or(0.0);
-    let wave = 0.5 + 0.5 * (std::f32::consts::TAU * secs / PULSE_PERIOD_S).cos();
-    let tint = readable(palette.primary, palette).with_alpha(PULSE_MIN_ALPHA + (1.0 - PULSE_MIN_ALPHA) * wave);
-    div().flex().items_center().child(icon("external", crate::style::bar_icon(CHIP_ICON_PX), tint)).into_any_element()
+    // The glyph pulses on its own; the model draws the item again when the
+    // sharing ends.
+    let accent = readable(palette.primary, palette);
+    let ink = move || accent.with_alpha(pulse(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()));
+    div().flex().items_center().child(breathing_icon("external", crate::style::bar_icon(CHIP_ICON_PX), ink, Some(PULSE_FRAME))).into_any_element()
+}
+
+/// The chip's alpha `at` a time on the wall clock. The turn is taken in
+/// `f64`: in `f32` today's seconds move on only every two minutes.
+fn pulse(at: Duration) -> f32 {
+    let turn = (at.as_secs_f64() / f64::from(PULSE_PERIOD_S)).fract() as f32;
+    let wave = 0.5 + 0.5 * (std::f32::consts::TAU * turn).cos();
+    PULSE_MIN_ALPHA + (1.0 - PULSE_MIN_ALPHA) * wave
 }
 
 struct View {
@@ -593,10 +621,10 @@ impl View {
 
 pub fn register(r: &mut PluginRegistry) {
     r.register(PluginManifest::builtin(ID, tk("Share to phone"), tk("Send the clipboard, a screenshot or a file to your phone with a QR code"), Some(Zone::Right)).opt_in(), |window, cx, panel_cx| {
-        let bar = fn_view(None, bar_view, window, cx);
+        let bar = model_view(None, bar_view, window, cx);
         let size_cell = Rc::new(Cell::new(size(px(PANEL_W), px(PAD * 2.0 + HEADER_H + GAP + BIG_H + GAP + HINT_H))));
         let view = View { p: panel_cx.clone(), size_cell: size_cell.clone() };
-        let panel = fn_view(None, move |palette, window, cx| view.render(palette, window, cx), window, cx);
+        let panel = model_view(None, move |palette, window, cx| view.render(palette, window, cx), window, cx);
         PluginInstance { bar: Some(bar), panel: Some(PanelSpec { view: panel, size: size_cell }), ..PluginInstance::empty() }
     });
     r.command(ID, CommandSpec::new_output("share clipboard", tk("Share what the clipboard holds: text, an image or a copied file (JSON with the link)"), |_, cx| Ok(Output::Pending(start(Source::Clipboard, cx)))));
@@ -632,6 +660,15 @@ mod tests {
         assert_eq!(mm_ss(Duration::from_secs(600)), "10:00");
         assert_eq!(mm_ss(Duration::from_secs(61)), "1:01");
         assert_eq!(mm_ss(Duration::from_millis(900)), "0:00");
+    }
+
+    #[test]
+    fn the_chip_pulses_between_its_two_ends() {
+        assert_eq!(pulse(Duration::ZERO), 1.0);
+        assert!((pulse(Duration::from_secs_f32(PULSE_PERIOD_S / 2.0)) - PULSE_MIN_ALPHA).abs() < 1e-3);
+        let today = Duration::from_secs(1_800_000_000);
+        assert!((pulse(today) - pulse(today + Duration::from_secs_f32(PULSE_PERIOD_S / 4.0))).abs() > 0.1, "it moves at today's date too");
+        assert!((0..100).all(|i| (PULSE_MIN_ALPHA - 1e-3..=1.0).contains(&pulse(Duration::from_millis(i * 97)))));
     }
 
     #[test]

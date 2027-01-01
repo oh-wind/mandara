@@ -1,4 +1,4 @@
-//! Studio → Bars → Bar → Layout designer: the plugin pool under the bar's zones.
+//! Studio → Bars → Items → Layout designer: the plugin pool under the bar's zones.
 //!
 //! Every plugin that can sit on the bar, in equal cells on an aligned grid,
 //! grouped by category (a category rail on wide windows, chips on narrow
@@ -384,7 +384,7 @@ impl StudioView {
         cx.notify();
     }
 
-    /// The plugin pool (Studio → Bars → Bar → Layout designer).
+    /// The plugin pool (Studio → Bars → Items → Layout designer).
     pub(super) fn plugin_pool(
         &mut self,
         cfg: &ShellConfig,
@@ -1156,9 +1156,9 @@ pub(crate) fn zone_title(lane: Lane, vertical: bool) -> &'static str {
         (Lane::Left, true) => tk("Top"),
         (Lane::Center, true) => tk("Middle"),
         (Lane::Right, true) => tk("Bottom"),
-        (Lane::Side(false, _), _) => tk("Left side bar"),
-        (Lane::Side(true, _), _) => tk("Right side bar"),
-        (Lane::Sidebar | Lane::Tab(_), _) => tk("Sidebar"),
+        (Lane::Side(false, _), _) => tk("Left regular sidebar"),
+        (Lane::Side(true, _), _) => tk("Right regular sidebar"),
+        (Lane::Sidebar | Lane::Tab(_), _) => tk("Widget sidebar"),
         (Lane::Tray, _) => tk("Not placed"),
     }
 }

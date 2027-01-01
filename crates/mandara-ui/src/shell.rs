@@ -17,15 +17,15 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, AnyView, App, AppContext as _, Bounds, ClickEvent, Context, Corners, Entity,
-    EntityId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseMoveEvent,
+    EntityId, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent, MouseMoveEvent,
     ParentElement, Pixels, Render, StatefulInteractiveElement, StyleRefinement, Styled, Task,
     Window, canvas, div, point, prelude::FluentBuilder as _, px, size,
 };
 use mandara_config::surfaces::{BarSeparator, SidebarHeader, TabPosition, ranges};
 use mandara_config::{BarLayout, BarPosition, ConfigStore, ShellConfig};
 use mandara_core::{
-    BlurRegistry, DrawerEnd, Edge, FlareCenter, FrameClock, InputMaskRegistry, SpringConfig, SpringValue, ToGpui,
-    concave_flare, edge_drawer_ends,
+    BlurRegistry, DrawerEnd, DrawerFill, Edge, FlareCenter, FrameClock, InputMaskRegistry,
+    SpringConfig, SpringValue, ToGpui, concave_flare, edge_drawer_ends,
 };
 use mandara_plugins::{ClickHandler, PanelCx, PanelSpec, PluginRegistry};
 use mandara_theme::{Color, MandaraPalette};
@@ -80,6 +80,8 @@ struct Slot {
     on_secondary_click: Option<ClickHandler>,
     measured: Rc<Cell<f32>>,
     measured_cross: Rc<Cell<f32>>,
+    /// The room for it there, which [`ChipHost`] draws it for.
+    room: Rc<Cell<f32>>,
     /// The most content length this frame's zone fitting leaves the slot
     /// along the bar ([`layout::fit_slots`]); `None` while it is left out of
     /// a full zone.
@@ -193,6 +195,8 @@ pub struct ShellView {
     panel: SpringValue<Bounds<Pixels>>,
     /// The panel's size when it set out for its present target.
     panel_from: gpui::Size<Pixels>,
+    /// Where the open panel's item was last ([`Self::panel_chip`]).
+    panel_home: Cell<Option<((usize, usize), Bounds<Pixels>)>>,
     panel_slot: Option<(usize, usize)>,
     panel_visible: bool,
     panel_entered: bool,
@@ -422,6 +426,8 @@ pub struct ChipHost {
     measured: Rc<Cell<f32>>,
     /// Its extent across the bar (a side bar hides content wider than it).
     measured_cross: Rc<Cell<f32>>,
+    /// The room for it there, which the shell sets as it places the chip.
+    room: Rc<Cell<f32>>,
     /// Laid out for a side bar: content stacks in a column.
     vertical: bool,
     /// The bar's `icon_scale`, so its icons follow the bar it sits on.
@@ -471,7 +477,7 @@ impl Render for ChipHost {
                     // Typography → Bar font.
                     .font_family(crate::fonts::fonts(cx).bar)
                     // The plugin draws its column form in a side bar.
-                    .child(crate::bar::oriented(vertical, self.view.clone()))
+                    .child(crate::bar::oriented(vertical, self.view.clone()).room(self.room.get()))
                     .child(
                         canvas(
                             move |bounds, window, _| {
@@ -735,6 +741,9 @@ pub(crate) fn step_spring<T: mandara_core::spring::Springable>(
     }
 }
 
+/// Where a zone's chips are, asked for several times a frame.
+type SlotRects = layout::PerItem<Option<Bounds<Pixels>>>;
+
 impl ShellView {
     /// The output this surface's bars are on.
     pub(crate) fn monitor(&self) -> &str {
@@ -826,13 +835,20 @@ impl ShellView {
         // same window after a click on Mandara is not a change.
         let initial_edge = edge_reason(hub.read(cx), &monitor);
         let mut last_window = hub.read(cx).focused.as_ref().map(|c| c.id);
+        // Every chip, panel and card follows the hub's services it shows, so
+        // the others (a window title, a clipboard entry) leave the bar alone.
+        // The bar itself shows the count of unread notifications.
+        window.observes_itself(hub.entity_id());
+        let mut unread = hub.read(cx).notifications.unread();
         // (Notification popups live on their own surface: `crate::toasts`.)
         cx.observe(&hub, move |this: &mut Self, hub, cx| {
             // An app can maximize without a focus change. A transient dialog
             // or a click on the bar must not reset the underlying layout.
             let reason = edge_reason(hub.read(cx), &this.monitor);
-            if this.edge_reason != reason || this.workspace_peek.shown() {
+            let now_unread = hub.read(cx).notifications.unread();
+            if this.edge_reason != reason || this.workspace_peek.shown() || now_unread != unread {
                 this.edge_reason = reason;
+                unread = now_unread;
                 cx.notify();
             }
             let Some(focus) = hub.read(cx).focused.as_ref().map(|c| c.id) else { return };
@@ -906,6 +922,7 @@ impl ShellView {
             held_pills: [zero; 3],
             panel: SpringValue::new(zero, PANEL_SPRING),
             panel_from: zero.size,
+            panel_home: Cell::new(None),
             panel_slot: None,
             panel_visible: false,
             panel_entered: false,
@@ -1139,12 +1156,14 @@ impl ShellView {
         })?;
         let measured = Rc::new(Cell::new(0.0));
         let measured_cross = Rc::new(Cell::new(0.0));
+        let room = Rc::new(Cell::new(f32::INFINITY));
         let shell_id = cx.entity_id();
         let host = instance.bar.map(|view| {
             cx.new(|_| ChipHost {
                 view,
                 measured: measured.clone(),
                 measured_cross: measured_cross.clone(),
+                room: room.clone(),
                 vertical,
                 icon_scale,
                 shell: shell_id,
@@ -1161,6 +1180,7 @@ impl ShellView {
             on_secondary_click: instance.on_secondary_click,
             measured,
             measured_cross,
+            room,
             limit: Cell::new(Some(f32::INFINITY)),
             vertical,
             icon_scale,
@@ -1355,17 +1375,17 @@ impl ShellView {
 
     /// Chip rects of every visible slot in a zone, from the zone's animated
     /// bounds.
-    fn slot_rects(&self, zone: usize) -> Vec<Option<Bounds<Pixels>>> {
+    fn slot_rects(&self, zone: usize) -> SlotRects {
         match zone_kind(zone, self.extras.len()) {
             Some(Zone::Side(..)) => self.side_slot_rects(zone),
             Some(Zone::Extra(e, g)) => self.extra_slot_rects(e, g),
             Some(Zone::Main(g)) => self.main_slot_rects(g),
-            None => Vec::new(),
+            None => SlotRects::new(),
         }
     }
 
     /// Chip rects of main bar group `zone`.
-    fn main_slot_rects(&self, zone: usize) -> Vec<Option<Bounds<Pixels>>> {
+    fn main_slot_rects(&self, zone: usize) -> SlotRects {
         let m = &self.metrics;
         let g = self.groups[zone].value();
         if m.vertical {
@@ -1408,7 +1428,7 @@ impl ShellView {
             let extents: layout::PerItem<f32> = self.zones[zone].iter().map(|s| self.slot_extent(s)).collect();
             let capsules: layout::PerItem<bool> = self.zones[zone].iter().map(|s| self.slot_capsule(s)).collect();
             let g = Bounds { origin: point(g.origin.x, g.origin.y + px(self.bar_shift)), ..g };
-            return layout::two_row_slots(m, zone, &g, &extents, &capsules, false).into_vec();
+            return layout::two_row_slots(m, zone, &g, &extents, &capsules, false);
         }
         let (y, h) = if floating {
             (
@@ -1546,7 +1566,25 @@ impl ShellView {
 
     /// Where a panel comes out of its bar item: the whole item, or the part
     /// of it the panel was opened at, as deep as the item.
-    fn panel_chip(&self, (z, i): (usize, usize)) -> Option<Bounds<Pixels>> {
+    ///
+    /// An item that leaves the bar while its panel is open (it grew too wide
+    /// for it, or a full bar left it out) keeps the panel where it was: the
+    /// panel is what you are using.
+    fn panel_chip(&self, slot: (usize, usize)) -> Option<Bounds<Pixels>> {
+        let open = self.panel_visible && self.panel_slot == Some(slot);
+        match self.shown_panel_chip(slot) {
+            Some(chip) => {
+                if open {
+                    self.panel_home.set(Some((slot, chip)));
+                }
+                Some(chip)
+            }
+            None => self.panel_home.get().filter(|(home, _)| open && *home == slot).map(|(_, chip)| chip),
+        }
+    }
+
+    /// [`Self::panel_chip`] of an item that is on the bar.
+    fn shown_panel_chip(&self, (z, i): (usize, usize)) -> Option<Bounds<Pixels>> {
         let mut chip = self.slot_rects(z).get(i).copied().flatten()?;
         // A panel hangs from the whole height of a pill with two rows, clear
         // of the other row.
@@ -4213,21 +4251,27 @@ impl Render for ShellView {
                 size: size(px(w), px(h)),
             };
             let drawer = if p_attached {
-                // Grows out of its bar's edge, overlapping the bar by the seam.
-                let (edge, x, y, w, h) = if p_vertical && p_right {
-                    (Edge::Right, x, y, w + seam, h)
-                } else if p_vertical {
-                    (Edge::Left, x - seam, y, w + seam, h)
-                } else if p_bottom {
-                    (Edge::Bottom, x, y, w, h + seam)
+                let panel_seam = if panel_fill.a >= OPAQUE_ALPHA && panel_fade >= OPAQUE_ALPHA {
+                    seam
                 } else {
-                    (Edge::Top, x, y - seam, w, h + seam)
+                    0.0
+                };
+                let (edge, x, y, w, h) = if p_vertical && p_right {
+                    (Edge::Right, x, y, w + panel_seam, h)
+                } else if p_vertical {
+                    (Edge::Left, x - panel_seam, y, w + panel_seam, h)
+                } else if p_bottom {
+                    (Edge::Bottom, x, y, w, h + panel_seam)
+                } else {
+                    (Edge::Top, x, y - panel_seam, w, h + panel_seam)
                 };
                 let end = DrawerEnd::flared(panel_radius, pm.flare);
+                let drawer_fill =
+                    attached_panel_drawer_fill(panel_fill, panel_bar_fill.hsla(), menu_glass);
                 self.blur
                     .layer(panel_blurred && panel_fill.a < OPAQUE_ALPHA)
                     .drawer(edge, (x, y, w, h), end, end, scale);
-                edge_drawer_ends(edge, x, y, w, h, end, end, panel_fill, scale)
+                edge_drawer_ends(edge, x, y, w, h, end, end, drawer_fill, scale)
             } else {
                 let radius = px(p_pill_radius + (panel_radius - p_pill_radius) * progress);
                 self.blur
@@ -4745,6 +4789,11 @@ impl Render for ShellView {
                 let Some(host) = slot.host.clone() else {
                     continue;
                 };
+                // A bar made slimmer or wider: the item fits itself anew.
+                if slot.room.replace(look.room) != look.room {
+                    let host = host.entity_id();
+                    window.on_next_frame(move |_, cx| cx.notify(host));
+                }
                 // The host spans the slot's fitted limit along the bar (the
                 // content is at most that long; see [`ChipHost`]), and clips
                 // content that can't shrink to it.
@@ -5035,7 +5084,12 @@ impl Render for ShellView {
         {
             let pinned = self.shell.read(cx).is_pinned(&id);
             let capture = self.capture_for(&id, cx);
-            let fill = panel_ground;
+            let tab_fill = panel_tab_fill(panel_ground, fill.alpha(), menu_glass);
+            let tab_seam = if tab_fill.alpha() >= OPAQUE_ALPHA && panel_fade >= OPAQUE_ALPHA {
+                seam
+            } else {
+                0.0
+            };
             let controls = if slot == MENU_SLOT { 1.0 } else { 3.0 };
             let len = controls * TAB_BUTTON_PX + (controls - 1.0) * TAB_GAP_PX + 2.0 * TAB_PAD_PX;
             let depth = TAB_BUTTON_PX + 2.0 * TAB_PAD_PX;
@@ -5049,18 +5103,17 @@ impl Render for ShellView {
             );
             self.panel_tab_rect = Some(t.rect);
             let d = depth * tab_p;
-            // The part slid out so far, overlapping the panel by the seam.
             let (dx, dy, dw, dh) = match t.edge {
-                Edge::Top => (t.rect.x, t.rect.y - seam, t.rect.w, d + seam),
-                Edge::Bottom => (t.rect.x, t.rect.y + depth - d, t.rect.w, d + seam),
-                Edge::Left => (t.rect.x - seam, t.rect.y, d + seam, t.rect.h),
-                Edge::Right => (t.rect.x + depth - d, t.rect.y, d + seam, t.rect.h),
+                Edge::Top => (t.rect.x, t.rect.y - tab_seam, t.rect.w, d + tab_seam),
+                Edge::Bottom => (t.rect.x, t.rect.y + depth - d, t.rect.w, d + tab_seam),
+                Edge::Left => (t.rect.x - tab_seam, t.rect.y, d + tab_seam, t.rect.h),
+                Edge::Right => (t.rect.x + depth - d, t.rect.y, d + tab_seam, t.rect.h),
             };
             let end = DrawerEnd::flared(depth / 2.0, TAB_FLARE_PX);
             self.blur
-                .layer(panel_blurred && fill.alpha() < OPAQUE_ALPHA)
+                .layer(panel_blurred && tab_fill.alpha() < OPAQUE_ALPHA)
                 .drawer(t.edge, (dx, dy, dw, dh), end, end, scale);
-            let drawer = edge_drawer_ends(t.edge, dx, dy, dw, dh, end, end, fill.hsla(), scale);
+            let drawer = edge_drawer_ends(t.edge, dx, dy, dw, dh, end, end, tab_fill.hsla(), scale);
             let (pin_id, float_id, monitor) = (id.clone(), id.clone(), self.monitor.clone());
             let ink = palette.on_surface_variant;
             root = root
@@ -5075,7 +5128,7 @@ impl Render for ShellView {
                     drawer
                 })
                 .child(
-                    mandara_core::legible(fill.hsla(), None, place(bounds_of(t.rect))
+                    mandara_core::legible(tab_fill.hsla(), None, place(bounds_of(t.rect))
                         .id("panel-tab")
                         .flex()
                         .when(t.vertical, |el| el.flex_col())
@@ -5875,6 +5928,22 @@ fn panel_opacity(base: f32, opacity: f32, over_sidebar: bool) -> f32 {
     if over_sidebar { 1.0 } else { base * opacity }
 }
 
+fn attached_panel_drawer_fill(panel_fill: Hsla, bar_fill: Hsla, menu_glass: bool) -> DrawerFill {
+    if menu_glass && panel_fill.a < OPAQUE_ALPHA {
+        DrawerFill::split(panel_fill, bar_fill)
+    } else {
+        DrawerFill::uniform(panel_fill)
+    }
+}
+
+fn panel_tab_fill(panel_ground: Color, frame_alpha: f32, menu_glass: bool) -> Color {
+    if menu_glass && panel_ground.alpha() < OPAQUE_ALPHA {
+        panel_ground.with_alpha(frame_alpha)
+    } else {
+        panel_ground
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -6023,6 +6092,33 @@ mod tests {
     fn sidebar_overlap_overrides_both_bar_and_panel_opacity() {
         assert_eq!(panel_opacity(0.4, 0.5, true), 1.0);
         assert_eq!(panel_opacity(0.4, 0.5, false), 0.2);
+    }
+
+    #[test]
+    fn frosted_menu_splits_drawer_flares_to_match_host_bar() {
+        let body = gpui::hsla(0.55, 0.3, 0.12, 0.62);
+        let bar = gpui::hsla(0.55, 0.3, 0.12, 1.0);
+        assert_eq!(
+            attached_panel_drawer_fill(body, bar, true),
+            DrawerFill::split(body, bar)
+        );
+        assert_eq!(
+            attached_panel_drawer_fill(body, bar, false),
+            DrawerFill::uniform(body)
+        );
+        assert_eq!(
+            attached_panel_drawer_fill(bar, bar, true),
+            DrawerFill::uniform(bar)
+        );
+    }
+
+    #[test]
+    fn frosted_menu_keeps_hover_tab_opaque() {
+        let translucent = Color::oklcha(0.2, 0.05, 220.0, 0.62);
+        let opaque = Color::oklcha(0.2, 0.05, 220.0, 1.0);
+        assert_eq!(panel_tab_fill(translucent, 1.0, true).alpha(), 1.0);
+        assert_eq!(panel_tab_fill(translucent, 1.0, false).alpha(), 0.62);
+        assert_eq!(panel_tab_fill(opaque, 1.0, true).alpha(), 1.0);
     }
 
     #[test]

@@ -10,6 +10,26 @@
 //! Each frame of the sky re-renders the view that shows it, so every label is
 //! formatted once per weather update (or units / language / config change).
 
+// Rules for AI agents, and for people, who change this plugin. Each is a
+// mistake that was made and fixed in Mandara's plugins; see "Rules for plugin
+// code" in docs/performance.md. Do not remove or shorten this block.
+//
+// 1. Redraw only for what is shown. Use `model_view`, or `domain_view` with
+//    exactly the domains read here, plus `follow` / `follow_with` for other
+//    entities. Add no view that redraws on every change in the shell.
+// 2. Never call `cx.refresh_windows()` or `window.refresh()` for one view:
+//    notify that view alone, and only when something visible changed.
+// 3. Per frame, never copy settings, state or lists, and never parse, sort or
+//    format again: borrow, or keep the result by the key that changes it.
+// 4. Never redraw a whole view to move a small part: use `paint_live`. Use
+//    `redraw_in` only for the next visible step, never a new timer per frame.
+// 5. Nothing goes on unseen: timers, polls, threads, sound taps and decoded
+//    pictures end with the panel, the plugin, the lock screen or dark screens.
+// 6. Files, processes, the network and parsing stay off the UI thread, and
+//    read no more than is shown.
+// 7. Measure release builds before and after. Never give up speed for memory,
+//    never lose an update, and add no other memory allocator.
+
 mod art;
 mod scene;
 
@@ -33,6 +53,7 @@ use serde_json::json;
 
 use super::domain_view;
 use crate::bidi::Bidi as _;
+use crate::style::DisplayText as _;
 use crate::hub::Domains;
 use super::panel_fx::{ANGLE_RIGHT_DEG, CARD_RADIUS_PX, HALF_TURN_DEG, SMALL_ICON_PX};
 use crate::fonts::{fonts, tabular_nums};
@@ -357,9 +378,8 @@ fn hero(id: &'static str, sky: Entity<Sky>, w: &Weather, l: &Labels, palette: &M
                         .child(
                             div()
                                 .font_family(display)
-                                .text_size(px(big))
-                                .line_height(px(big * HERO_TEMP_LINE))
-                                .font_weight(FontWeight::MEDIUM)
+                                .display_text(big, FontWeight::MEDIUM)
+                                .line_height(px(big * HERO_TEMP_LINE + crate::style::display_room(big)))
                                 .font_features(tabular_nums())
                                 .child(l.temp.clone()),
                         )

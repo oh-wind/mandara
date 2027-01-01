@@ -4,6 +4,26 @@
 //! device reports it), then paired and nearby devices with connect /
 //! disconnect actions.
 
+// Rules for AI agents, and for people, who change this plugin. Each is a
+// mistake that was made and fixed in Mandara's plugins; see "Rules for plugin
+// code" in docs/performance.md. Do not remove or shorten this block.
+//
+// 1. Redraw only for what is shown. Use `model_view`, or `domain_view` with
+//    exactly the domains read here, plus `follow` / `follow_with` for other
+//    entities. Add no view that redraws on every change in the shell.
+// 2. Never call `cx.refresh_windows()` or `window.refresh()` for one view:
+//    notify that view alone, and only when something visible changed.
+// 3. Per frame, never copy settings, state or lists, and never parse, sort or
+//    format again: borrow, or keep the result by the key that changes it.
+// 4. Never redraw a whole view to move a small part: use `paint_live`. Use
+//    `redraw_in` only for the next visible step, never a new timer per frame.
+// 5. Nothing goes on unseen: timers, polls, threads, sound taps and decoded
+//    pictures end with the panel, the plugin, the lock screen or dark screens.
+// 6. Files, processes, the network and parsing stay off the UI thread, and
+//    read no more than is shown.
+// 7. Measure release builds before and after. Never give up speed for memory,
+//    never lose an update, and add no other memory allocator.
+
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -205,13 +225,13 @@ fn device_row(key: &'static str, i: usize, d: &BluetoothDevice, palette: &Mandar
         .id((key, i))
         .h(px(ROW_H))
         .px(px(ROW_PAD_X_PX))
-        .rounded(px(crate::style::radius(ROW_RADIUS_PX)))
+        .rounded(px(crate::components::lists::radius(crate::style::radius(ROW_RADIUS_PX))))
         .row()
         .items_center()
         .gap(px(ROW_GAP_PX))
         .cursor_pointer()
         .hover(move |s| s.bg(hover.hsla()))
-        .child(
+        .child(crate::components::badges::badge(crate::style::badge_shape(), device_icon(&d.icon), device_icon(&d.icon), palette.secondary, ROW_GLYPH_PX, palette).unwrap_or_else(|| {
             div()
                 .size(px(ROW_GLYPH_PX))
                 .flex_none()
@@ -220,8 +240,8 @@ fn device_row(key: &'static str, i: usize, d: &BluetoothDevice, palette: &Mandar
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon(device_icon(&d.icon), ROW_ICON_PX, palette.on_surface_variant)),
-        )
+                .child(icon(device_icon(&d.icon), ROW_ICON_PX, palette.on_surface_variant))
+        }))
         .child(
             div()
                 .flex_1()
@@ -357,7 +377,7 @@ fn panel_view(p: PanelCx, size_cell: Rc<Cell<gpui::Size<gpui::Pixels>>>) -> impl
                         .flex_col()
                         .gap(px(SECTION_GAP_PX))
                         .child(section(label, palette, None))
-                        .child(div().flex().flex_col().children(list.iter().enumerate().map(|(i, d)| device_row(key, i, d, palette)))),
+                        .child(div().flex().flex_col().children(list.iter().enumerate().map(|(i, d)| crate::components::lists::item(i, list.len(), palette, device_row(key, i, d, palette))))),
                 ));
                 idx += 1;
             }

@@ -6,6 +6,8 @@
 //! coalesced per-view redraw timer that only runs while a panel is on
 //! screen, and the design tokens every built-in plugin shares.
 
+// AI agents: follow the rules for plugin code in docs/performance.md.
+
 mod redraw;
 pub use redraw::{BEAT, redraw_in, redraw_on_beat};
 pub(super) mod controls;
@@ -18,9 +20,10 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AsyncApp, BoxShadow, Div, ElementId, EntityId, FontWeight,
-    InteractiveElement as _, IntoElement as _, ParentElement, SharedString,
-    StatefulInteractiveElement as _, Styled, Window, div, point, prelude::FluentBuilder as _, px,
+    AnyElement, App, AsyncApp, Bounds, BoxShadow, Div, ElementId, EntityId, FontWeight,
+    InteractiveElement as _, IntoElement as _, ParentElement, Pixels, SharedString,
+    StatefulInteractiveElement as _, Styled, Window, canvas, div, fill, point,
+    prelude::FluentBuilder as _, px, size,
 };
 use mandara_core::{FrameClock, SpringConfig, SpringValue, ToGpui, glass_rim, oklab_gradient};
 use mandara_i18n::tf;
@@ -71,6 +74,26 @@ pub const LINK_H_PX: f32 = 20.0;
 pub const LINK_PAD_X_PX: f32 = 7.0;
 /// Height of the edge fade on scrollable panel lists.
 pub const LIST_FADE_PX: f32 = 28.0;
+
+/// The card a list lies on, its corners `radius` and its padding `pad`. In
+/// the designs that fill the rows themselves there is none, only its height.
+pub fn list_card(palette: &MandaraPalette, radius: f32, pad: f32) -> Div {
+    if crate::style::list_design() == crate::components::ListDesign::Classic {
+        glass_card(palette).rounded(px(radius)).p(px(pad))
+    } else {
+        div().py(px(pad))
+    }
+}
+
+/// [`scroll_list`] of rows, in the list design picked under Themes →
+/// Components; the rows round themselves with
+/// [`crate::components::lists::radius`].
+pub fn rows_list<I>(id: impl Into<ElementId>, height: f32, gap: f32, rows: I, palette: &MandaraPalette) -> AnyElement
+where
+    I: IntoIterator<Item: gpui::IntoElement, IntoIter: ExactSizeIterator>,
+{
+    scroll_list(id, height, gap, crate::components::lists::items(palette, gap, rows))
+}
 
 /// A fixed-height vertical scrolling list of `children` spaced by `gap`,
 /// fading scrolled edges smoothly to transparent.
@@ -841,7 +864,7 @@ const SPARK_AGE_FADE: f32 = 0.6;
 /// A bar-column sparkline drawn with rounded SDF quads (no tessellated
 /// paths). Columns are right-aligned so the newest sample sits at the right
 /// edge; older columns fade out, and each column's colour blends from
-/// `from` to `to` with its value in OKLab.
+/// `from` to `to` with its value in OKLab. One element paints them all.
 pub fn sparkline(
     history: &History,
     height: f32,
@@ -849,45 +872,47 @@ pub fn sparkline(
     to: Color,
     palette: &MandaraPalette,
 ) -> Div {
-    let cap = history.capacity();
-    let len = history.len();
-    let inner = height - SPARK_PAD_PX * 2.0;
-    let columns = (0..cap).map(move |slot| {
-        // Slots before the first sample stay empty.
-        let sample = slot.checked_sub(cap - len).map(|i| history.values[i]);
-        let age = 1.0 - slot as f32 / cap.max(1) as f32; // 1 = oldest
-        let col = div()
-            .flex_1()
-            .min_w(px(1.0))
-            .h_full()
-            .flex()
-            .flex_col()
-            .justify_end();
-        match sample {
-            Some(v) => {
-                let h = (v * inner).max(SPARK_COL_MIN_PX);
-                let c = from.mix(to, v).with_alpha(1.0 - age * SPARK_AGE_FADE);
-                col.child(
-                    div()
-                        .w_full()
-                        .h(px(h))
-                        .rounded(px(crate::style::radius(SPARK_COL_RADIUS_PX)))
-                        .bg(c.hsla()),
-                )
-            }
-            None => col,
-        }
-    });
+    let cap = history.capacity().max(1);
+    let samples: Box<[f32]> = history.iter().collect();
+    let radius = px(crate::style::radius(SPARK_COL_RADIUS_PX));
+    let columns = canvas(
+        |_, _, _| {},
+        move |bounds: Bounds<Pixels>, _, window, _| {
+            let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+            let (col, gap) = spark_column(w, cap);
+            // Slots before the first sample stay empty.
+            let first = cap - samples.len();
+            window.paint_layer(bounds, |window| {
+                for (i, &v) in samples.iter().enumerate() {
+                    let slot = (first + i) as f32;
+                    let tall = (v * h).max(SPARK_COL_MIN_PX);
+                    let age = 1.0 - slot / cap as f32; // 1 = oldest
+                    let ink = from.mix(to, v).with_alpha(1.0 - age * SPARK_AGE_FADE);
+                    let at = bounds.origin + point(px(slot * (col + gap)), px(h - tall));
+                    window.paint_quad(fill(Bounds::new(at, size(px(col), px(tall))), ink.hsla()).corner_radii(radius));
+                }
+            });
+        },
+    );
     div()
         .h(px(height))
         .w_full()
         .p(px(SPARK_PAD_PX))
         .rounded(px(crate::style::radius(SPARK_RADIUS_PX)))
         .bg(wash(WASH_FAINT, palette).hsla())
-        .flex()
-        .items_end()
-        .gap(px(SPARK_GAP_PX))
-        .children(columns)
+        .child(columns.size_full())
+}
+
+/// How wide each of `cap` columns is in a graph `w` px wide, and the gap
+/// after it. A narrow graph shares its width between both, so the columns
+/// always end inside its well.
+fn spark_column(w: f32, cap: usize) -> (f32, f32) {
+    let col = (w - SPARK_GAP_PX * (cap - 1) as f32) / cap as f32;
+    if col >= 1.0 {
+        return (col, SPARK_GAP_PX);
+    }
+    let even = w.max(0.0) / (2 * cap - 1) as f32;
+    (even, even)
 }
 
 /// A horizontal meter: rounded track plus an OKLab gradient fill, in the
@@ -1041,8 +1066,18 @@ pub fn dot_ring(
 /// Icon chip gradient alphas `(accent, partner)`.
 const ICON_CHIP_FILL: (f32, f32) = (0.22, 0.12);
 
-/// Gradient icon chip used at the head of every dashboard panel.
-pub fn icon_chip(icon_name: &'static str, accent: Color, side: f32) -> Div {
+/// Icon chip used at the head of every dashboard panel: a soft gradient, or
+/// the badge picked under Themes → Components (`style.badge_shape`).
+pub fn icon_chip(icon_name: &'static str, accent: Color, side: f32, palette: &MandaraPalette) -> Div {
+    icon_chip_as(crate::style::badge_shape(), icon_name, accent, side, palette)
+}
+
+/// [`icon_chip`] on a plate in `design`.
+pub fn icon_chip_as(design: crate::components::BadgeShape, icon_name: &'static str, accent: Color, side: f32, palette: &MandaraPalette) -> Div {
+    use crate::components::badges;
+    if let Some(badge) = badges::badge(design, icon_name, icon_name, accent, side, palette) {
+        return badge;
+    }
     div()
         .size(px(side))
         .flex_none()
@@ -1072,7 +1107,7 @@ pub fn header(
         .row()
         .items_center()
         .gap(px(HEADER_GAP_PX))
-        .child(icon_chip(icon_name, accent, HEADER_CHIP_PX))
+        .child(icon_chip(icon_name, accent, HEADER_CHIP_PX, palette))
         .child(
             div()
                 .flex_1()
@@ -1240,7 +1275,7 @@ pub fn pill_button_as(
     } else {
         crate::components::buttons::dress(
             el,
-            id,
+            id.clone(),
             PILL_H_PX,
             false,
             crate::components::buttons::Ink {
@@ -1252,7 +1287,8 @@ pub fn pill_button_as(
             Some(palette),
         )
     };
-    el.row()
+    crate::components::ripple::feedback(el, id, crate::components::buttons::clip_radius(design, PILL_H_PX, false), tint)
+        .row()
         .items_center()
         .gap(px(CHIP_GAP_PX))
         .cursor_pointer()
@@ -1544,6 +1580,17 @@ mod tests {
     /// The empty state fits the short spaces panels give it (#61): the
     /// rings and the text together never overflow, and tall spaces keep the
     /// full-size rings.
+    #[test]
+    fn a_narrow_graph_ends_inside_its_well() {
+        for w in [30.0, 60.0, 90.0, 150.0, 400.0] {
+            for cap in [1, 24, 40, 60] {
+                let (col, gap) = spark_column(w, cap);
+                let end = cap as f32 * (col + gap) - gap;
+                assert!(col > 0.0 && (end - w).abs() < 0.01, "{cap} columns end at {end} of {w}");
+            }
+        }
+    }
+
     #[test]
     fn empty_state_rings_fit_short_panels() {
         let actual_lines: f32 = [text::BODY, text::BODY_S]

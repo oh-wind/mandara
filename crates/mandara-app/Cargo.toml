@@ -1,7 +1,7 @@
 [package]
 name = "mandara-app"
 description = "Mandara Shell — design-first Wayland desktop shell"
-version = "0.76.0"
+version = "0.85.0"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
@@ -34,16 +34,10 @@ async-channel.workspace = true
 futures.workspace = true
 libc.workspace = true
 mandara-services.workspace = true
-# Global allocators (see src/alloc.rs); exactly one `alloc-*` feature.
-mimalloc = { version = "0.1.52", optional = true, default-features = false }
-tikv-jemallocator = { version = "0.7", optional = true, features = ["background_threads"] }
 
 [features]
 default = ["alloc-system-tuned"]
-alloc-mimalloc = ["dep:mimalloc"]
-alloc-mimalloc-v2 = ["dep:mimalloc", "mimalloc/v2"]
-alloc-jemalloc = ["dep:tikv-jemallocator"]
-alloc-system = []
+# The system allocator with Mandara's tuning (src/alloc.rs); without it, as is.
 alloc-system-tuned = []
 # Sandbox tests only (see mandara-services): trusts MANDARA_MOCK_RELEASE_KEYS.
 mock-release = ["mandara-services/mock-release"]
@@ -57,12 +51,14 @@ name = "mandara"
 maintainer = "Ahmad Hamdi <ahmad.hamdi.emara@gmail.com>"
 copyright = "2026, Ahmad Hamdi (theHamdiz) and contributors"
 license-file = ["../../LICENSE.md", "0"]
-extended-description = "A design-first desktop shell for fifteen Wayland compositors, written in Rust: bar, dynamic island, launcher, sidebar, notifications, wallpaper engine, screenshots and recording, and Mandara Studio."
+extended-description = "A design-first desktop shell for sixteen Wayland compositors, written in Rust: bar, dynamic island, launcher, sidebar, notifications, wallpaper engine, screenshots and recording, and Mandara Studio."
 section = "x11"
 priority = "optional"
 depends = "libc6, libxkbcommon0, libwayland-client0, libvulkan1, libfontconfig1, libfreetype6, libpam0g"
 recommends = "mesa-vulkan-drivers, xdg-desktop-portal, fonts-noto-core"
 suggests = "fonts-inter, fonts-noto-cjk, pipewire-pulse"
+# prerm: brings back the login screen used before Mandara Login.
+maintainer-scripts = "../../packaging/deb"
 assets = [
     ["target/release/mandara", "usr/bin/", "755"],
     # Companions (built by `cargo xtask build`), beside the shell, always
@@ -86,6 +82,14 @@ assets = [
 [package.metadata.generate-rpm]
 name = "mandara"
 summary = "Design-first Wayland desktop shell"
+# Removing Mandara (not updating it: $1 is 0 then) brings back the login
+# screen used before Mandara Login; greetd would run a missing program.
+pre_uninstall_script = """
+if [ "$1" = 0 ] && [ -x /usr/bin/mandara ]; then
+  /usr/bin/mandara greeter uninstall --apply --package || true
+fi
+exit 0
+"""
 assets = [
     { source = "target/release/mandara", dest = "/usr/bin/mandara", mode = "755" },
     { source = "target/release/mandara-agent", dest = "/usr/bin/mandara-agent", mode = "755" },

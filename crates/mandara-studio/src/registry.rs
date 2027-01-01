@@ -28,6 +28,7 @@ mod look_tests;
 mod motion_settings;
 mod platform_settings;
 pub mod recorder_settings;
+pub mod section_tabs;
 pub mod side_bar_settings;
 mod storage_settings;
 pub(crate) mod studio_settings;
@@ -329,30 +330,6 @@ impl NavGroup {
         }
     }
 
-    /// One line for the group's card on Home (`tk` text).
-    pub fn blurb(self) -> &'static str {
-        match self {
-            NavGroup::LookAndFeel => tk("Colors, wallpaper, type and motion"),
-            NavGroup::Desktop => tk("Bar, dock, launcher and popups"),
-            NavGroup::System => tk("Screens, sound, network, power and input"),
-            NavGroup::Security => tk("People, sign-in, lock and privacy"),
-            NavGroup::Extend => tk("Plugins and your compositor"),
-            NavGroup::Mandara => tk("Language, backups, health and version"),
-        }
-    }
-
-    /// Icon of the group's card on Home.
-    pub fn icon(self) -> &'static str {
-        match self {
-            NavGroup::LookAndFeel => "droplet",
-            NavGroup::Desktop => "window",
-            NavGroup::System => "cpu",
-            NavGroup::Security => "shield",
-            NavGroup::Extend => "zap",
-            NavGroup::Mandara => "heart",
-        }
-    }
-
     pub fn sections(self) -> &'static [Section] {
         use Section::*;
         match self {
@@ -500,18 +477,16 @@ impl Setting {
 const SEARCH_FIELD_SEP: char = '\u{1f}';
 
 /// One setting's lowercase search text: its label, help, group, page and
-/// Bars tab in English, its config path, and the translated fields when
+/// sub-tab in English, its config path, and the translated fields when
 /// the language isn't English.
 fn search_text(s: &Setting, lang: mandara_i18n::Lang) -> String {
-    let tab = (s.section == Section::Bars)
-        .then(|| bars::BarsTab::for_path(s.path))
-        .flatten();
+    let tab = section_tabs::title_for(s);
     let english = [
         s.label,
         s.help,
         s.group,
         s.section.title(),
-        tab.map_or("", bars::BarsTab::title),
+        tab.unwrap_or_default(),
     ];
     let mut text = String::new();
     for field in english.iter().chain(std::iter::once(&s.path)) {
@@ -875,6 +850,9 @@ const BOOL_SCHEMES: &[(&str, &str)] = &[
     ("fidelity", tk("Fidelity")),
     ("fruit-salad", tk("Fruit salad")),
     ("monochrome", tk("Monochrome")),
+    ("neutral", tk("Neutral")),
+    ("content", tk("Content")),
+    ("rainbow", tk("Rainbow")),
 ];
 
 /// The depth plugin's group on the Wallpaper page.
@@ -1410,6 +1388,7 @@ pub fn choice_hidden(path: &str, raw: &str) -> bool {
                     | mandara_config::compositor::Target::Drift
                     | mandara_config::compositor::Target::Jay
                     | mandara_config::compositor::Target::Pinnacle
+                    | mandara_config::compositor::Target::Zoolander
                     | mandara_config::compositor::Target::Dwl
             )
         )
@@ -1464,34 +1443,42 @@ pub fn by_path(path: &str) -> Option<&'static Setting> {
 thread_local! {
     /// The JSON tree of the config being rendered, so reading every control
     /// of a page serializes the config once instead of once per control.
-    static JSON: RefCell<Option<(Arc<ShellConfig>, Rc<Value>)>> = const { RefCell::new(None) };
+    static JSON: RefCell<Option<Primed>> = const { RefCell::new(None) };
+    /// The same for the config with the selected bar in front
+    /// ([`prime_bar`]), while the Bars page edits another than the primary.
+    static BAR_JSON: RefCell<Option<Primed>> = const { RefCell::new(None) };
 }
+
+/// A config and its JSON tree. Holding the `Arc` keeps the cache key alive,
+/// so a new config can never reuse the address of a cached one.
+type Primed = (Arc<ShellConfig>, Rc<Value>);
 
 /// Caches `cfg`'s JSON tree for [`get`] / [`set`]; call once per frame with
-/// the snapshot being rendered. Holding the `Arc` keeps the cache key alive,
-/// so a new config can never reuse the address of a cached one.
+/// the snapshot being rendered.
 pub fn prime(cfg: &Arc<ShellConfig>) {
-    JSON.with(|j| {
-        let mut j = j.borrow_mut();
-        if !j
-            .as_ref()
-            .is_some_and(|(cached, _)| Arc::ptr_eq(cached, cfg))
-        {
-            let tree = serde_json::to_value(&**cfg).unwrap_or(Value::Null);
-            *j = Some((cfg.clone(), Rc::new(tree)));
-        }
+    JSON.with_borrow_mut(|slot| prime_slot(slot, cfg));
+}
+
+/// Caches the tree of `cfg`, the config with the selected bar in front;
+/// `None` lets it go.
+pub fn prime_bar(cfg: Option<&Arc<ShellConfig>>) {
+    BAR_JSON.with_borrow_mut(|slot| match cfg {
+        Some(cfg) => prime_slot(slot, cfg),
+        None => *slot = None,
     });
 }
 
-/// `cfg` as JSON: the primed tree when `cfg` is the primed snapshot.
+fn prime_slot(slot: &mut Option<Primed>, cfg: &Arc<ShellConfig>) {
+    if !slot.as_ref().is_some_and(|(cached, _)| Arc::ptr_eq(cached, cfg)) {
+        let tree = serde_json::to_value(&**cfg).unwrap_or(Value::Null);
+        *slot = Some((cfg.clone(), Rc::new(tree)));
+    }
+}
+
+/// `cfg` as JSON: the primed tree when `cfg` is a primed snapshot.
 fn json_of(cfg: &ShellConfig) -> Rc<Value> {
-    let hit = JSON.with(|j| {
-        j.borrow()
-            .as_ref()
-            .filter(|(cached, _)| std::ptr::eq(&**cached, cfg))
-            .map(|(_, tree)| tree.clone())
-    });
-    hit.unwrap_or_else(|| Rc::new(serde_json::to_value(cfg).unwrap_or(Value::Null)))
+    let hit = |slot: &Option<Primed>| slot.as_ref().filter(|(cached, _)| std::ptr::eq(&**cached, cfg)).map(|(_, tree)| tree.clone());
+    JSON.with_borrow(hit).or_else(|| BAR_JSON.with_borrow(hit)).unwrap_or_else(|| Rc::new(serde_json::to_value(cfg).unwrap_or(Value::Null)))
 }
 
 fn build() -> Vec<Setting> {
@@ -1629,7 +1616,7 @@ fn build() -> Vec<Setting> {
             tk("Layout"),
             "/bar/position",
             tk("Position"),
-            tk("Any screen edge; panels open toward the middle (sideways from a side bar)"),
+            tk("Any screen edge; panels open toward the middle (sideways from a bar on a side edge)"),
             Choice(
                 const {
                     &[
@@ -1667,7 +1654,7 @@ fn build() -> Vec<Setting> {
         ),
         s(
             Bars,
-            tk("Shape"),
+            surface_settings::BAR_EDGE,
             "/bar/corner_radius",
             tk("Bar radius"),
             tk(
@@ -1677,7 +1664,7 @@ fn build() -> Vec<Setting> {
         ),
         s(
             Bars,
-            tk("Shape"),
+            surface_settings::BAR_EDGE,
             "/bar/flare_radius",
             tk("Flare radius"),
             tk(
@@ -1754,7 +1741,7 @@ fn build() -> Vec<Setting> {
         ),
         s(
             Bars,
-            tk("Tabs"),
+            tk("Behaviour"),
             "/sidebar/always_first_tab",
             tk("Always open on the first tab"),
             tk("Every opening shows the first tab instead of the one you used last"),
@@ -1762,7 +1749,7 @@ fn build() -> Vec<Setting> {
         ),
         s(
             Bars,
-            tk("Tabs"),
+            tk("Behaviour"),
             "/sidebar/add_tab_button",
             tk("New-tab button"),
             tk("A + at the end of the tab strip makes a tab in place"),
@@ -1772,7 +1759,7 @@ fn build() -> Vec<Setting> {
             Bars,
             tk("Open on hover"),
             "/sidebar/hover_reveal",
-            tk("Sidebar"),
+            tk("Widget sidebar"),
             tk("Open when the pointer touches the sidebar's edge"),
             Toggle,
         ),
@@ -1829,7 +1816,7 @@ fn build() -> Vec<Setting> {
         // Launcher
         s(
             Launcher,
-            tk("Button"),
+            workflow_settings::BUTTON,
             "/appearance/launcher_icon",
             tk("Button icon"),
             tk("Bundled, your distro's logo, any icon from your theme, or your own image"),
@@ -5465,6 +5452,13 @@ pub fn get(cfg: &ShellConfig, setting: &Setting) -> Value {
     resolve(&json_of(cfg), setting).clone()
 }
 
+/// How many of `settings` hold another value than their default, compared
+/// in place: a group's header asks on every frame.
+pub fn changed(cfg: &ShellConfig, settings: &[&Setting]) -> usize {
+    let root = json_of(cfg);
+    DEFAULTS.with(|defaults| settings.iter().filter(|s| s.control.has_value() && resolve(&root, s) != resolve(defaults, s)).count())
+}
+
 /// The settings not at their default in `cfg`, in registry order. Compares
 /// against the cached default tree and serializes `cfg` at most once (not
 /// at all when it is the primed snapshot), so a page can call it per frame.
@@ -5539,8 +5533,10 @@ pub fn set(cfg: &ShellConfig, setting: &Setting, value: Value) -> Result<ShellCo
     if setting.path == WALLPAPER_SCHEME_PATH && !value.is_null() {
         use_wallpaper_colors(&mut root)?;
     }
-    if (HEX_COLOR_PATHS.contains(&setting.path) || setting.path == "/studio/theme/color")
+    let or_empty = HEX_COLOR_OR_EMPTY_PATHS.contains(&setting.path);
+    if (or_empty || HEX_COLOR_PATHS.contains(&setting.path) || setting.path == "/studio/theme/color")
         && let Some(text) = value.as_str()
+        && !(or_empty && text.trim().is_empty())
         && mandara_theme::Color::from_hex(text.trim()).is_err()
     {
         return Err(tf(
@@ -5588,6 +5584,9 @@ pub fn set(cfg: &ShellConfig, setting: &Setting, value: Value) -> Result<ShellCo
         )
     })
 }
+
+/// Text settings that hold a `#rrggbb` color or nothing.
+const HEX_COLOR_OR_EMPTY_PATHS: &[&str] = &["/calendar/my_events_color"];
 
 /// Text settings holding a `#rrggbb` color (anything else would silently
 /// fall back to black).

@@ -7,6 +7,7 @@
   rustPlatform,
   pkg-config,
   cmake,
+  nasm,
   makeWrapper,
   wayland,
   libxkbcommon,
@@ -42,6 +43,7 @@ rustPlatform.buildRustPackage {
       "khronos-egl-6.0.0" = "sha256-VeDtEMFI7C9b5INaIIVI3AO9akPxXiE11TiM3Gw/knU=";
       "naga-30.0.0" = "sha256-ZLW6cQINooN20HUyRQj5BPnc7RODgcsbOOAzcGJEsM4=";
       "oo7-0.6.0" = "sha256-QXblWsnq+graWOSW0iA8pUzpwizDLi/kOSWDdSQVZ/0=";
+      "rav1d-1.1.0" = "sha256-OAfuUeScdjL7xIpf6pclNyo4ugRLIIcTjjf0AwoF+7o=";
       "zed-font-kit-0.14.1-zed" = "sha256-KXygi0olNQi5yM8eaJVykNDtbPMDjT+cWPBF8UrtXR4=";
     };
   };
@@ -49,6 +51,7 @@ rustPlatform.buildRustPackage {
   nativeBuildInputs = [
     pkg-config
     cmake
+    nasm
     makeWrapper
   ];
 
@@ -129,13 +132,13 @@ rustPlatform.buildRustPackage {
     # The companion's Gemma adapter keeps Candle's Apache-2.0 notice.
     install -Dm644 crates/mandara-agent/src/gemma.LICENSE $out/share/licenses/mandara/gemma.LICENSE
     install -Dm644 packaging/org.mandara.studio.svg -t $out/share/icons/hicolor/scalable/apps
-    install -Dm644 packaging/pam/mandara-lock -t $out/share/doc/mandara/pam.d
+    install -Dm644 packaging/pam/mandara-lock packaging/pam/mandara-lock-fingerprint -t $out/share/doc/mandara/pam.d
     substituteInPlace $out/share/applications/org.mandara.studio.desktop \
       --replace-fail "Exec=mandara " "Exec=$out/bin/mandara "
   '';
 
   meta = {
-    description = "Design-first desktop shell for fifteen Wayland compositors";
+    description = "Design-first desktop shell for sixteen Wayland compositors";
     homepage = "https://github.com/theHamdiz/mandara";
     changelog = "https://github.com/theHamdiz/mandara/blob/main/CHANGELOG.md";
     license = lib.licenses.gpl3Plus;

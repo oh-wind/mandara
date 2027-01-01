@@ -128,7 +128,7 @@ fn appearance_controls_reshape_the_palette() {
     let no_rim = palette_of(&apply(&base, "/theme/adjustments/rim_intensity", Value::from(0.0)));
     assert_eq!(no_rim.specular_rim_light.alpha(), 0.0);
 
-    let hc = palette_of(&apply(&base, "/theme/adjustments/high_contrast", Value::from(true)));
+    let hc = palette_of(&apply(&base, "/theme/adjustments/contrast", Value::from("high")));
     for surface in [hc.surface_base, hc.surface_container, hc.surface_container_high] {
         assert!(hc.on_surface.contrast_ratio(surface) >= HC_MIN_CONTRAST, "high contrast reaches AAA");
     }
@@ -244,6 +244,9 @@ fn wallpaper_controls_choose_what_the_desktop_shows() {
     assert_eq!(pick(&cfg, true), Some(PathBuf::from(WALLPAPER)));
 
     // A fill color must be a color.
+    let own = by_path("/calendar/my_events_color").unwrap();
+    assert!(set(&cfg, own, Value::from("blue")).is_err());
+    assert_eq!(set(&cfg, own, Value::from("")).unwrap().calendar.my_events_color, "", "the theme's accent");
     let fill = by_path("/wallpaper/fill_color").unwrap();
     assert!(set(&cfg, fill, Value::from("red")).is_err());
     assert_eq!(set(&cfg, fill, Value::from("#1e1e2e")).unwrap().wallpaper.fill_color, "#1e1e2e");

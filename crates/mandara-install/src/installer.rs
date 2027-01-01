@@ -13,6 +13,7 @@ use std::time::Duration;
 mod path;
 mod completion;
 mod immutable;
+mod needs_compositor;
 use immutable::Layer;
 use path::{add_to_path, path_hint};
 #[cfg(test)]
@@ -68,6 +69,9 @@ const SHA256_SUFFIX: &str = ".sha256";
 const MAX_RUSTUP_BYTES: u64 = 64 << 20;
 /// Exit text marking a deleted executable in `/proc/<pid>/exe`.
 const DELETED_SUFFIX: &str = " (deleted)";
+/// The administrator's own folder: a Mandara put there by hand can't update
+/// itself, and starts before the one in your home.
+const ADMIN_PREFIX: &str = "/usr/local";
 /// Lines of `mandara setup --fix-conflicts` worth showing.
 const FIX_CONFLICT_WORDS: &[&str] = &["retired", "rejected", "restored"];
 /// Mode of a staged binary.
@@ -148,6 +152,20 @@ const SETUP_LOG: (&str, &str) = ("RUST_LOG", "warn");
 /// failed.
 pub const LOGIN_REFRESH_SKIPPED: i32 = 79;
 
+/// What `mandara greeter uninstall` would do, for [`Installer::uninstall`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum LoginRemoval {
+    /// Nothing of Mandara Login is on the system.
+    #[default]
+    Nothing,
+    /// The plan: back to the login screen used before.
+    Ready(String),
+    /// The system's own configuration chooses it (NixOS): said, not done.
+    System(String),
+    /// It can't be done: why.
+    Blocked(String),
+}
+
 /// Mandara Login's state, asked in-process (the greeter crate implements it).
 pub trait LoginProbe {
     /// Mandara Login is the login screen (greetd runs it).
@@ -166,6 +184,8 @@ pub trait LoginProbe {
     /// FreeBSD: what `greeter power-rule --apply` would change, when
     /// anything (`Err`: why it can't, such as polkit missing).
     fn power_rule_plan(&self) -> Result<Option<String>, String>;
+    /// What `greeter uninstall --apply` would do.
+    fn removal(&self) -> LoginRemoval;
     /// Puts back what Mandara changed in the desktop it ran on (Plasma's own
     /// pills), once the shell, asked to quit, is gone. Nothing when it
     /// changed nothing; `Some` is what the user should look at themselves.
@@ -216,11 +236,19 @@ pub struct Facts {
     /// The release keys signatures are checked against (the shipped ones;
     /// a test key in tests).
     pub release_keys: Vec<PublicKey>,
+    /// The supported compositor this session runs on (its id in
+    /// [`compositors::SUPPORTED`]): `mandara` itself knows how to tell.
+    pub running: Option<&'static str>,
+    /// `$XDG_CURRENT_DESKTOP`.
+    pub desktop: String,
+    /// The session says it runs on X11 (`$XDG_SESSION_TYPE`).
+    pub x11: bool,
 }
 
 impl Facts {
-    /// Detects the real system.
-    pub fn detect(host: &dyn Host, repo: Option<&str>) -> Facts {
+    /// Detects the real system. `running` names the compositor of this
+    /// session, when Mandara supports it.
+    pub fn detect(host: &dyn Host, repo: Option<&str>, running: Option<&str>) -> Facts {
         let root = PathBuf::from("/");
         let os_text = ["etc/os-release", "usr/lib/os-release"].iter().find_map(|p| std::fs::read_to_string(root.join(p)).ok()).unwrap_or_default();
         let os = OsRelease::parse(&os_text);
@@ -257,6 +285,9 @@ impl Facts {
             xdg_config: env("XDG_CONFIG_HOME"),
             xdg_data_dirs: env("XDG_DATA_DIRS"),
             release_keys: signing::trusted_keys(),
+            running: running.and_then(compositors::by_name).map(|c| c.id),
+            desktop: env("XDG_CURRENT_DESKTOP").unwrap_or_default(),
+            x11: env("XDG_SESSION_TYPE").is_some_and(|kind| kind.eq_ignore_ascii_case("x11")),
         }
     }
 
@@ -560,6 +591,9 @@ impl<'a> Installer<'a> {
             self.say(Level::Info, t("Cancelled — nothing was changed."));
             return Ok(());
         }
+        // Decided before anything changes: without a compositor Mandara
+        // could never start.
+        let compositor = self.required_compositor()?;
         // An install stopped halfway goes first, so the shell and its
         // companions match again before anything is decided. The running
         // binary is what "this binary" installs: that undo may remove or
@@ -573,7 +607,9 @@ impl<'a> Installer<'a> {
         if deps {
             self.deps(source == Source::Build)?;
         }
-        self.offer_compositor();
+        if let Some((c, package)) = compositor {
+            self.install_compositor(c, package)?;
+        }
         let stage = match source {
             Source::This => Some(self.verify_self()?),
             Source::Build => self.build_source()?,
@@ -600,8 +636,18 @@ impl<'a> Installer<'a> {
         // Checked before the binary is replaced: afterwards the path names
         // the new file, not the one the running shell was started from.
         let bin = self.paths.binary();
-        let running = self.shell_runs(&bin);
+        let shells = self.running_shells();
+        let own = canonical(&bin).into_owned();
+        let running = shells.contains(&own);
         self.install_files(&stage, installed.as_deref())?;
+        // A link at `bin` that led to an administrator's copy is a file of
+        // its own now, and the desktop may well start that copy itself.
+        let admin = self.facts.sys(ADMIN_PREFIX);
+        let left = own.starts_with(&admin) && *canonical(&bin) != *own;
+        let running = running && !left;
+        // Said even when this installation runs too: Studio can be open
+        // from it while the desktop is still the other copy.
+        let other = shells.into_iter().find(|exe| (left || *exe != own) && exe.starts_with(&admin));
         self.compositor();
         self.admin_helper(&bin);
         self.greeter(&bin);
@@ -614,6 +660,9 @@ impl<'a> Installer<'a> {
         self.image_packages();
         if running {
             self.restart(&bin);
+        }
+        if let Some(other) = other {
+            self.other_copy(&other, &bin);
         }
         self.completion();
         Ok(())
@@ -737,136 +786,6 @@ impl<'a> Installer<'a> {
             self.say(Level::Ok, "package databases up to date");
         }
         Ok(())
-    }
-
-    // ── A compositor ────────────────────────────────────────────────────
-
-    /// Installs a compositor from the distribution's own repositories: the
-    /// one `--compositor` names when it is missing (after asking; `--yes`
-    /// counts, since it was named), or, when no supported compositor is
-    /// installed, the one picked from a numbered list (only when someone
-    /// answers: never unattended without `--compositor`). `mandara setup`
-    /// then hooks Mandara into it.
-    fn offer_compositor(&mut self) {
-        let distro = self.facts.os.display_name().to_string();
-        if let Some(name) = self.args.compositor.clone() {
-            let Some(c) = compositors::by_name(&name) else { return };
-            if c.installed(|p| self.has(p)) {
-                return;
-            }
-            self.say(Level::Step, "Installing a compositor");
-            let setup = format!("mandara setup --compositor {}", c.id);
-            if self.args.no_deps {
-                self.say(Level::Warn, format!("{} isn't installed (--no-deps): install it with your package manager, then run `{setup}`", c.label));
-                return;
-            }
-            let Some(package) = self.compositor_package(c) else {
-                self.say(Level::Warn, format!("{} isn't installed, and {distro}'s repositories don't carry it: install it yourself, then run `{setup}`", c.label));
-                return;
-            };
-            if self.ask(&format!("{} isn't installed. Install it now ({package}, from your distribution's repositories)?", c.label), true) {
-                self.install_compositor(c, package);
-            } else {
-                self.say(Level::Info, format!("skipped; install {} yourself, then run `{setup}`", c.label));
-            }
-            return;
-        }
-        if compositors::any_installed(|p| self.has(p)) {
-            return;
-        }
-        self.say(Level::Step, "Installing a compositor");
-        self.say(Level::Info, mandara_i18n::tf("No supported compositor is installed ({compositors}).", &[("compositors", &compositors::names())]));
-        if self.args.no_deps {
-            self.say(Level::Info, "install one with your package manager (--no-deps), then run `mandara setup`");
-            return;
-        }
-        let mut offered: Vec<(&'static Compositor, &'static str)> = Vec::new();
-        let mut elsewhere: Vec<&'static str> = Vec::new();
-        for c in compositors::SUPPORTED {
-            // Detect existing Plasma sessions, but don't offer an entire
-            // desktop installation as a standalone window manager.
-            if c.id == "kwin" { continue; }
-            match self.compositor_package(c) {
-                Some(p) => offered.push((c, p)),
-                None => elsewhere.push(c.label),
-            }
-        }
-        if offered.is_empty() {
-            self.say(Level::Warn, format!("{distro}'s repositories don't carry any of them: install one yourself, then run `mandara setup`"));
-            return;
-        }
-        let names: Vec<&str> = offered.iter().map(|(c, _)| c.id).collect();
-        if self.args.yes && !self.dry() {
-            self.say(Level::Info, format!("not installing one unasked (--yes): rerun with --compositor {}, or install one yourself and run `mandara setup`", names.join("|")));
-            return;
-        }
-        for (i, (c, package)) in offered.iter().enumerate() {
-            let recommended = if i == 0 { " (recommended)" } else { "" };
-            self.say(Level::Info, format!("  {}) {}{recommended} · {package}", i + 1, c.label));
-        }
-        self.say(Level::Info, "  0) None: I'll install one myself");
-        if !elsewhere.is_empty() {
-            self.say(Level::Detail, format!("not in {distro}'s repositories: {}", elsewhere.join(", ")));
-        }
-        if self.dry() && self.package_manager().is_some_and(|pm| !index::missing(pm, &self.facts.root).is_empty()) {
-            self.say(Level::Detail, "from Mandara's package table: the package databases aren't downloaded yet, so a real run checks them first");
-        }
-        const QUESTION: &str = "Install which one?";
-        const RECOMMENDED: usize = 1;
-        let picked = if self.dry() {
-            self.say(Level::Detail, format!("would ask: {QUESTION} [{RECOMMENDED}] (assuming {RECOMMENDED})"));
-            Some(RECOMMENDED)
-        } else {
-            self.host.choose(QUESTION, offered.len(), RECOMMENDED)
-        };
-        match picked.and_then(|n| n.checked_sub(1)).and_then(|i| offered.get(i).copied()) {
-            Some((c, package)) => self.install_compositor(c, package),
-            None => self.say(Level::Info, format!("none installed; install one yourself and run `mandara setup`, or rerun with --compositor {}", names.join("|"))),
-        }
-    }
-
-    /// `c`'s package on this system: in the family's table, and in the
-    /// repositories when the package manager can say so quickly.
-    fn compositor_package(&mut self, c: &Compositor) -> Option<&'static str> {
-        let package = c.package(self.facts.family)?;
-        // The image's own tool resolves it when the transaction runs.
-        if self.facts.image.is_some() {
-            return Some(package);
-        }
-        let pm = self.package_manager()?;
-        // A dry run that would sync missing databases first can't ask them.
-        let databases_ready = !self.dry() || index::missing(pm, &self.facts.root).is_empty();
-        if databases_ready
-            && let Some((argv, available)) = index::available_query(pm, package)
-            && let Some(out) = self.run(Cmd::from_argv(argv).env("LC_ALL", "C").io(Io::Capture))
-        {
-            return available(&out).then_some(package);
-        }
-        Some(package)
-    }
-
-    /// Installs `c` (and its desktop portal, when it has one), then points
-    /// `mandara setup` at it.
-    fn install_compositor(&mut self, c: &Compositor, package: &str) {
-        if let Some(image) = self.facts.image {
-            self.image_compositor(image, c, package);
-            return;
-        }
-        let Some(pm) = self.package_manager() else { return };
-        if !self.as_root(Cmd::from_argv(pm.install_argv(&[package]))) {
-            self.say(Level::Warn, format!("could not install {package}; install {} yourself, then run `mandara setup --compositor {}`", c.label, c.id));
-            return;
-        }
-        if !self.dry() {
-            self.say(Level::Ok, format!("{} ({package})", c.label));
-        }
-        for portal in packages::portal_packages(self.facts.family, |p| c.programs.contains(&p)) {
-            if self.as_root(Cmd::from_argv(pm.install_argv(&[portal])).io(Io::Quiet)) && !self.dry() {
-                self.say(Level::Ok, portal);
-            }
-        }
-        self.args.compositor = Some(c.id.to_string());
-        self.say(Level::Detail, format!("pick {} on your login screen to start it", c.label));
     }
 
     /// Installing a package doesn't start its service. Bluetooth is turned
@@ -1852,8 +1771,8 @@ impl<'a> Installer<'a> {
                 Choice::Install => break,
             }
         }
-        // `offer_compositor` installs it when it is missing, and `compositor`
-        // integrates with it.
+        // `required_compositor` has it installed when it is missing, and
+        // `compositor` integrates with it.
         if self.args.compositor.is_none() {
             self.args.compositor = compositor;
         }
@@ -2364,7 +2283,15 @@ impl<'a> Installer<'a> {
         }
     }
 
-    /// Restarts the running shell (one [`Self::shell_runs`] found running
+    /// The desktop runs the copy at `other`, which this install left as it
+    /// was: says so, and how to make that path lead to the new one.
+    fn other_copy(&mut self, other: &Path, bin: &Path) {
+        self.say(Level::Warn, format!("your desktop still runs another copy, {}, which this install doesn't update", other.display()));
+        self.say(Level::Info, format!("  make it use the new one: sudo ln -sf {} {} (then log in again)", registry::shell_word(bin), registry::shell_word(other)));
+        self.say(Level::Info, "  only on a computer nobody else uses: `sudo mandara` then runs the file in your home. On a shared one, remove the other copy and start yours from your own desktop's settings");
+    }
+
+    /// Restarts the running shell (one of [`Self::running_shells`] that runs
     /// this installation) on the new binary.
     fn restart(&mut self, bin: &Path) {
         if self.run(Cmd::new(&[bin.to_string_lossy().as_ref(), "msg", "restart"]).io(Io::Quiet)).is_some_and(|o| o.success) {
@@ -2372,28 +2299,31 @@ impl<'a> Installer<'a> {
         }
     }
 
-    /// Whether a running `mandara` process runs `bin` (procfs). The kernel
-    /// names the binary with every symlink resolved, so `bin` is too.
+    /// The binaries the running `mandara` processes run, this installer
+    /// aside (procfs). The kernel names them with every symlink resolved.
     #[cfg(not(target_os = "freebsd"))]
-    fn shell_runs(&mut self, bin: &Path) -> bool {
-        let Ok(procs) = std::fs::read_dir(self.facts.sys("/proc")) else { return false };
-        let bin = canonical(bin);
-        procs.flatten().any(|e| {
-            let dir = e.path();
-            e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())
-                && std::fs::read_to_string(dir.join("comm")).is_ok_and(|c| c.trim() == files::BINARY)
-                && std::fs::read_link(dir.join("exe")).is_ok_and(|target| canonical(Path::new(target.to_string_lossy().trim_end_matches(DELETED_SUFFIX))) == bin)
-        })
+    fn running_shells(&mut self) -> Vec<PathBuf> {
+        let Ok(procs) = std::fs::read_dir(self.facts.sys("/proc")) else { return Vec::new() };
+        let own = std::process::id();
+        procs
+            .flatten()
+            .filter(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()).is_some_and(|pid| pid != own))
+            .map(|e| e.path())
+            .filter(|dir| std::fs::read_to_string(dir.join("comm")).is_ok_and(|c| c.trim() == files::BINARY))
+            .filter_map(|dir| std::fs::read_link(dir.join("exe")).ok())
+            .map(|target| canonical(&undeleted(target)).into_owned())
+            .collect()
     }
 
-    /// Whether a running `mandara` process runs `bin`. FreeBSD has no
-    /// procfs: `pgrep` finds the processes and the kernel names each one's
-    /// binary (`kern.proc.pathname`), with symlinks resolved.
+    /// The binaries the running `mandara` processes run, this installer
+    /// aside. FreeBSD has no procfs: `pgrep` finds the processes and the
+    /// kernel names each one's binary (`kern.proc.pathname`), with symlinks
+    /// resolved.
     #[cfg(target_os = "freebsd")]
-    fn shell_runs(&mut self, bin: &Path) -> bool {
+    fn running_shells(&mut self) -> Vec<PathBuf> {
         let pids = self.run(Cmd::new(&["pgrep", "-x", files::BINARY]).io(Io::Capture)).map(|o| o.stdout).unwrap_or_default();
-        let bin = canonical(bin);
-        pids.split_whitespace().filter_map(|p| p.parse::<i32>().ok()).any(|pid| freebsd_exe(pid).is_some_and(|exe| canonical(&exe) == bin))
+        let own = std::process::id() as i32;
+        pids.split_whitespace().filter_map(|p| p.parse::<i32>().ok()).filter(|pid| *pid != own).filter_map(freebsd_exe).map(|exe| canonical(&exe).into_owned()).collect()
     }
 
     // ── Uninstall ───────────────────────────────────────────────────────
@@ -2409,10 +2339,7 @@ impl<'a> Installer<'a> {
         if self.dry() {
             self.say(Level::Info, "dry run: nothing will be changed");
         }
-        if self.probe.active() {
-            let hint = self.root_hint(&["mandara", "greeter", "restore", "latest", "--apply"]);
-            self.say(Level::Warn, format!("Mandara Login stays your login screen (its own copy keeps working); to switch back first run: {hint}"));
-        }
+        self.give_login_back()?;
         let bin = self.paths.binary();
         let companions: Vec<PathBuf> = registry::ALL.iter().map(|c| self.companion_path(c)).collect();
         // Mandara's copies of the apps are removed only when you
@@ -2546,6 +2473,51 @@ impl<'a> Installer<'a> {
     }
 }
 
+impl Installer<'_> {
+    /// Brings back the login screen used before Mandara Login, while Mandara
+    /// is still here to do it. When that fails, nothing is uninstalled:
+    /// Mandara Login goes on working, and so does another try.
+    fn give_login_back(&mut self) -> Result<(), String> {
+        let removal = self.probe.removal();
+        let plan = match removal {
+            LoginRemoval::Nothing => return Ok(()),
+            LoginRemoval::System(why) => {
+                self.say(Level::Warn, why);
+                return Ok(());
+            }
+            _ if self.args.no_greeter => {
+                let hint = self.root_hint(&["/usr/local/lib/mandara/mandara-greeter", "greeter", "uninstall", "--apply"]);
+                self.say(Level::Info, tf("Mandara Login stays, as you asked. To remove it later: {command}", &[("command", &hint)]));
+                return Ok(());
+            }
+            LoginRemoval::Blocked(why) => {
+                self.say(Level::Warn, why);
+                return Err(Self::login_stays());
+            }
+            LoginRemoval::Ready(plan) => plan,
+        };
+        let exe = self.facts.exe.to_string_lossy().into_owned();
+        let cmd = Cmd::new(&[exe.as_str(), "greeter", "uninstall", "--apply"]);
+        if self.dry() {
+            for line in plan.lines() {
+                self.say(Level::Info, line);
+            }
+            self.as_root(cmd);
+            return Ok(());
+        }
+        self.say(Level::Info, t("Mandara Login is removed too, and the login screen you used before comes back. This needs your administrator password."));
+        if !self.as_root(cmd) {
+            return Err(Self::login_stays());
+        }
+        self.say(Level::Ok, t("Your login screen is back. You'll see it at the next restart."));
+        Ok(())
+    }
+
+    fn login_stays() -> String {
+        tf("The login screen couldn't be changed back, so Mandara wasn't uninstalled. Run the uninstall again, or keep Mandara Login with {option}.", &[("option", &"--keep-login-screen")])
+    }
+}
+
 /// Where `bin` really is when it is a link to a file in another folder
 /// (`None`: a file, a link within its own folder, or nothing).
 fn link_elsewhere(bin: &Path) -> Option<PathBuf> {
@@ -2598,6 +2570,18 @@ fn entries_starting(folder: &Path, dir: &Path) -> Vec<PathBuf> {
 /// `path` with its symlinks resolved, or as it is when it doesn't exist.
 fn canonical(path: &Path) -> Cow<'_, Path> {
     std::fs::canonicalize(path).map_or(Cow::Borrowed(path), Cow::Owned)
+}
+
+/// The path the kernel names a running program by, without the mark it adds
+/// once the file is gone or replaced.
+#[cfg(not(target_os = "freebsd"))]
+fn undeleted(target: PathBuf) -> PathBuf {
+    use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
+    let mut path = target.as_os_str().as_bytes();
+    while let Some(rest) = path.strip_suffix(DELETED_SUFFIX.as_bytes()) {
+        path = rest;
+    }
+    PathBuf::from(std::ffi::OsString::from_vec(path.to_vec()))
 }
 
 /// The binary process `pid` runs (`kern.proc.pathname`).
@@ -2722,7 +2706,7 @@ fn user_in_group(user: &str, group: &str, groups: &str, passwd: &str) -> bool {
 
 /// The compositor the setup screen starts on: one already installed (the
 /// first the installer recommends), else nothing — then the choice is left
-/// to `offer_compositor`, which knows what the distribution carries.
+/// to `required_compositor`, which knows what the distribution carries.
 fn installed_compositor(host: &dyn Host) -> Option<String> {
     compositors::SUPPORTED.iter().find(|c| c.installed(|p| host.has_program(p))).map(|c| c.id.to_string())
 }

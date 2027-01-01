@@ -67,7 +67,8 @@ places, and `cargo test -p xtask site` checks that they agree:
 - `index.html` carries the homepage's own tags, and its structured data
   repeats the page's description and questions word for word.
 - `sitemap.xml`, `robots.txt`, `llms.txt` (a summary for language models) and
-  `llms-full.txt` (every guide in one file) sit at the top of the site.
+  `llms-full.txt` (every guide in one file, with the plugin interface and an
+  example plugin's source) sit at the top of the site.
 
 A new guide needs an entry in `_config.yml`, a card, and a line in
 `sitemap.xml` and `llms-full.txt`. An example with double braces needs
@@ -237,7 +238,7 @@ runs under a Wayland compositor such as Sway. GPUI draws through Vulkan:
 the GPU's Mesa driver, or lavapipe (`mesa-dri`) in a VM without one.
 
 ```sh
-pkg install rust pkgconf cmake-core gmake wayland wayland-protocols libxkbcommon \
+pkg install rust pkgconf cmake-core gmake nasm wayland wayland-protocols libxkbcommon \
   fontconfig freetype2 vulkan-loader mesa-dri mesa-libs
 cargo build --locked --release -p mandara-app
 ```

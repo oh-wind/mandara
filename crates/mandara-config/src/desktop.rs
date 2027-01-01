@@ -9,13 +9,15 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub use crate::components::{ButtonDesign, CardStyle, ChipDesign, InputDesign, ProgressDesign, SurfaceCorners, ToggleDesign};
+pub use crate::components::{BadgeShape, ButtonDesign, CardStyle, ChipDesign, InputDesign, ListDesign, PressFeedback, ProgressDesign, SurfaceCorners, TileDesign, ToggleDesign};
 pub use crate::grain::{Grain, GrainStyle, GrainTint};
 
 /// Default values of this module, in one place.
 pub mod defaults {
     /// Calendar subscriptions are re-fetched this often, minutes.
     pub const CALENDAR_REFRESH_MIN: u32 = 30;
+    /// Colour of the events you add yourself: the warm sand of the coast.
+    pub const MY_EVENTS_COLOR: &str = "#e0a458";
     /// Default reminder lead time before an event, minutes.
     pub const REMINDER_LEAD_MIN: u32 = 10;
     /// Weather refresh interval, minutes.
@@ -171,6 +173,15 @@ impl DateTimeConfig {
         }
     }
 
+    /// [`Self::automatic_time`] without seconds, as the plain text it is.
+    pub fn automatic_minutes(&self, clock_24h: bool) -> &'static str {
+        match (clock_24h, self.leading_zero_12h) {
+            (true, _) => "%H:%M",
+            (false, true) => "%I:%M %p",
+            (false, false) => "%-I:%M %p",
+        }
+    }
+
     /// The pattern implied by the 24-hour / seconds / leading-zero switches.
     pub fn automatic_time(&self, clock_24h: bool, seconds: bool) -> String {
         let hour = if clock_24h { "%H" } else if self.leading_zero_12h { "%I" } else { "%-I" };
@@ -238,6 +249,9 @@ pub struct CalendarSource {
 pub struct CalendarConfig {
     pub enabled: bool,
     pub sources: Vec<CalendarSource>,
+    /// `#rrggbb` colour of the events you add yourself; empty uses the theme
+    /// accent.
+    pub my_events_color: String,
     /// Subscriptions are fetched again after this many minutes.
     pub refresh_minutes: u32,
     /// A notification before each event starts.
@@ -257,6 +271,7 @@ impl Default for CalendarConfig {
         Self {
             enabled: true,
             sources: Vec::new(),
+            my_events_color: defaults::MY_EVENTS_COLOR.into(),
             refresh_minutes: defaults::CALENDAR_REFRESH_MIN,
             reminders: true,
             reminder_minutes: defaults::REMINDER_LEAD_MIN,
@@ -448,9 +463,13 @@ pub enum LockAvatarShape {
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum LockBiometricTrigger {
+    /// Show the fingerprint first and scan while the displays are on, where
+    /// the `mandara-lock-fingerprint` PAM service is installed; elsewhere the
+    /// same as `Off`.
+    #[default]
+    Auto,
     /// Never start a passwordless check; pressing Enter on an empty field
     /// does nothing and never calls PAM.
-    #[default]
     Off,
     /// Start a passwordless check when pressing Enter on an empty password
     /// field.
@@ -462,7 +481,8 @@ pub enum LockBiometricTrigger {
 }
 
 impl LockBiometricTrigger {
-    /// Whether pressing Enter on an empty field starts a passwordless check.
+    /// Whether pressing Enter on an empty field starts a passwordless check
+    /// of the password's own PAM service.
     pub const fn allows_enter(self) -> bool {
         matches!(self, Self::OnEnter | Self::OnWake)
     }
@@ -527,7 +547,8 @@ pub struct LockConfig {
     /// `shapes-to-dots` mode, ms.
     pub password_shape_ms: u32,
     /// When the lock screen starts a passwordless PAM check (fingerprint,
-    /// face, security key). Defaults to `off` so existing users see no change.
+    /// face, security key). Defaults to `auto`, which does nothing until the
+    /// fingerprint service is installed.
     pub biometric_trigger: LockBiometricTrigger,
 }
 
@@ -587,7 +608,7 @@ impl Default for LockConfig {
             low_battery_percent: defaults::LOCK_LOW_BATTERY_PERCENT,
             password_symbols: PasswordSymbols::ShapesToDots,
             password_shape_ms: defaults::LOCK_SHAPE_HOLD_MS,
-            biometric_trigger: LockBiometricTrigger::Off,
+            biometric_trigger: LockBiometricTrigger::Auto,
         }
     }
 }
@@ -799,6 +820,10 @@ pub struct StyleConfig {
     pub progress_design: ProgressDesign,
     pub surface_corners: SurfaceCorners,
     pub card_style: CardStyle,
+    pub list_design: ListDesign,
+    pub tile_design: TileDesign,
+    pub badge_shape: BadgeShape,
+    pub press_feedback: PressFeedback,
     /// Hand-inked surfaces: outlines, a hard offset shadow and a texture
     /// in the shaded corner (`[style.ink]`); off by default.
     pub ink: InkStyle,
@@ -879,6 +904,10 @@ impl Default for StyleConfig {
             progress_design: ProgressDesign::Classic,
             surface_corners: SurfaceCorners::Rounded,
             card_style: CardStyle::Tonal,
+            list_design: ListDesign::Classic,
+            tile_design: TileDesign::Classic,
+            badge_shape: BadgeShape::Classic,
+            press_feedback: PressFeedback::Classic,
             ink: InkStyle::default(),
         }
     }
@@ -1783,6 +1812,9 @@ mod tests {
         assert_eq!(d.bar_time_pattern(false, false), "%-I:%M %p");
         let zero = DateTimeConfig { leading_zero_12h: true, ..Default::default() };
         assert_eq!(zero.bar_time_pattern(false, true), "%I:%M:%S %p");
+        for (d, on) in [(&d, true), (&d, false), (&zero, true), (&zero, false)] {
+            assert_eq!(d.automatic_minutes(on), d.automatic_time(on, false));
+        }
         let custom = DateTimeConfig { bar_time_format: "%H.%M".into(), ..Default::default() };
         assert_eq!(custom.bar_time_pattern(false, true), "%H.%M");
         assert_eq!(d.lock_time_pattern(false), "%-I:%M");
@@ -1979,17 +2011,18 @@ mod tests {
     }
 
     #[test]
-    fn lock_biometric_trigger_defaults_to_off_and_round_trips() {
+    fn lock_biometric_trigger_defaults_to_auto_and_round_trips() {
         let def = LockConfig::default();
-        assert_eq!(def.biometric_trigger, LockBiometricTrigger::Off);
+        assert_eq!(def.biometric_trigger, LockBiometricTrigger::Auto);
         assert!(!def.biometric_trigger.allows_enter());
         assert!(!def.biometric_trigger.allows_wake());
 
-        // Existing `[lock]` configs without `biometric_trigger` keep `Off`.
+        // Existing `[lock]` configs without `biometric_trigger` get `Auto`.
         let legacy: LockConfig = toml::from_str("blur = 8.0\n").unwrap();
-        assert_eq!(legacy.biometric_trigger, LockBiometricTrigger::Off);
+        assert_eq!(legacy.biometric_trigger, LockBiometricTrigger::Auto);
 
         for (raw, expected, enter, wake) in [
+            ("auto", LockBiometricTrigger::Auto, false, false),
             ("off", LockBiometricTrigger::Off, false, false),
             ("on-enter", LockBiometricTrigger::OnEnter, true, false),
             ("on-wake", LockBiometricTrigger::OnWake, true, true),

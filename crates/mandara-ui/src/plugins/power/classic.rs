@@ -10,6 +10,8 @@
 //! was restored from, it names no CPU scaling driver (`intel_pstate` …): no
 //! header chip, no driver line on the cards.
 
+// AI agents: follow the rules for plugin code in docs/performance.md.
+
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -183,7 +185,7 @@ fn profile_card(name: &str, profiles: &Profiles, switching: Option<&str>, m: &Sh
                         .child(icon(profile_icon(name), PROFILE_GLYPH_PX, ink))
                         .into_any_element()
                 } else {
-                    icon_chip(profile_icon(name), accent, PROFILE_GLYPH_BOX_PX).into_any_element()
+                    icon_chip(profile_icon(name), accent, PROFILE_GLYPH_BOX_PX, palette).into_any_element()
                 })
                 .when(active, |el| {
                     el.child(

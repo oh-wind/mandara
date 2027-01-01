@@ -46,6 +46,24 @@ pub(crate) const CHIP_DESIGN: &[(&str, &str)] = &[("classic", tk("Classic")), ("
 pub(crate) const PROGRESS_DESIGN: &[(&str, &str)] = &[("classic", tk("Classic")), ("material", tk("Material")), ("wavy", tk("Wavy")), ("segmented", tk("Segmented")), ("dots", tk("Dots")), ("rail", tk("Thin rail"))];
 pub(crate) const SURFACE_CORNERS: &[(&str, &str)] = &[("rounded", tk("Rounded")), ("asymmetric", tk("Asymmetric")), ("square", tk("Square")), ("squircle", tk("Squircle")), ("cut", tk("Cut"))];
 pub(crate) const CARD_STYLE: &[(&str, &str)] = &[("tonal", tk("Tonal")), ("raised", tk("Raised")), ("outlined", tk("Outlined")), ("inset", tk("Inset"))];
+pub(crate) const LIST_DESIGN: &[(&str, &str)] = &[("classic", tk("Classic")), ("grouped", tk("Grouped")), ("separated", tk("Separated"))];
+pub(crate) const TILE_DESIGN: &[(&str, &str)] = &[("classic", tk("Classic")), ("morph", tk("Morphing"))];
+pub(crate) const BADGE_SHAPE: &[(&str, &str)] = &[
+    ("classic", tk("Classic")),
+    ("circle", tk("Circle")),
+    ("squircle", tk("Squircle")),
+    ("cookie", tk("Cookie")),
+    ("flower", tk("Flower")),
+    ("sunny", tk("Sunny")),
+    ("arch", tk("Arch")),
+    ("pill", tk("Pill")),
+    ("mixed", tk("Mixed")),
+];
+pub(crate) const PRESS_FEEDBACK: &[(&str, &str)] = &[("classic", tk("Classic")), ("ripple", tk("Ripple"))];
+/// `theme.adjustments.contrast`, in `Contrast::ALL`'s order.
+pub(crate) const CONTRAST: &[(&str, &str)] = &[("standard", tk("Standard")), ("medium", tk("Medium")), ("high", tk("High"))];
+/// `typography.display_weight`; 0 leaves every title its own.
+const DISPLAY_WEIGHTS: &[(&str, &str)] = &[("0", tk("Automatic")), ("300", tk("Light")), ("400", tk("Regular")), ("500", tk("Medium")), ("600", tk("Semibold")), ("700", tk("Bold"))];
 const INK_TEXTURE: &[(&str, &str)] = &[("none", tk("None")), ("halftone", tk("Halftone dots")), ("hatch", tk("Pen hatching"))];
 /// Themes' group of component designs (its own section on the page).
 pub(crate) const COMPONENTS: &str = tk("Components");
@@ -109,7 +127,7 @@ const LOCATION_MODE: &[(&str, &str)] = &[("manual", tk("Manual")), ("geoclue", t
 const WIND: &[(&str, &str)] = &[("auto", tk("Follow units")), ("meters-per-second", tk("m/s")), ("knots", tk("Knots"))];
 /// The digits and dates of the clocks on the desktop, next to the clock
 /// panel's own.
-const DESKTOP_CLOCKS: &str = tk("Desktop clocks");
+pub(crate) const DESKTOP_CLOCKS: &str = tk("Desktop clocks");
 const DESKTOP_NUMERALS: &[(&str, &str)] = &[("auto", tk("From the language")), ("western", tk("Western (123)")), ("eastern-arabic", tk("Eastern Arabic (١٢٣)"))];
 const DESKTOP_CALENDAR: &[(&str, &str)] = &[("auto", tk("From the language")), ("gregorian", tk("Gregorian")), ("hijri", tk("Hijri")), ("both", tk("Both"))];
 const LOCK_CLOCK: &[(&str, &str)] = &[("classic", tk("Classic")), ("stacked", tk("Stacked")), ("compact", tk("Compact"))];
@@ -118,7 +136,7 @@ const LOCK_BG: &[(&str, &str)] = &[("wallpaper", tk("Wallpaper")), ("image", tk(
 const LOCK_SYMBOLS: &[(&str, &str)] = &[("shapes-to-dots", tk("Shapes → Dots")), ("shapes", tk("Shapes")), ("dots", tk("Dots"))];
 const LOCK_FIELD_STYLE: &[(&str, &str)] = &[("glass", tk("Glass pill")), ("solid", tk("Solid pill")), ("outlined", tk("Outlined")), ("underline", tk("Underline"))];
 const LOCK_AVATAR_SHAPE: &[(&str, &str)] = &[("circle", tk("Circle")), ("squircle", tk("Squircle")), ("rounded-square", tk("Rounded square")), ("scalloped", tk("Scalloped"))];
-const LOCK_BIOMETRIC_TRIGGER: &[(&str, &str)] = &[("off", tk("Off")), ("on-enter", tk("On Enter")), ("on-wake", tk("On wake"))];
+const LOCK_BIOMETRIC_TRIGGER: &[(&str, &str)] = &[("auto", tk("Automatic")), ("off", tk("Off")), ("on-enter", tk("On Enter")), ("on-wake", tk("On wake"))];
 const LOCK_DESIGN: &[(&str, &str)] = &mandara_config::auth_design::CHOICES;
 /// Steps for lock-screen customization sliders.
 const LOCK_CLOCK_SCALE_STEP: f64 = 0.05;
@@ -153,25 +171,25 @@ pub(super) fn entries() -> Vec<Setting> {
     let slider = |min: f64, max: f64, step: f64, unit: &'static str| Slider { min, max, step, unit };
     vec![
         // Bar behaviour
-        s(Bars, tk("Behaviour"), "/bar/auto_hide/mode", tk("Auto-hide"), tk("Slide the bar away; touch its edge to bring it back"), Choice(AUTO_HIDE)),
-        s(Bars, tk("Behaviour"), "/bar/auto_hide/delay_ms", tk("Hide delay"), tk("How long the bar stays after the pointer leaves"), slider(0.0, 3000.0, 50.0, " ms")),
-        s(Bars, tk("Behaviour"), "/bar/auto_hide/reveal_on_workspace_switch", tk("Peek on workspace switch"), tk("Show the hidden bar briefly when you change workspace or tag"), Toggle),
-        s(Bars, tk("Behaviour"), "/bar/click_through", tk("Click through empty space"), tk("Clicks between bar items reach the window below (no main menu on right-click there)"), Toggle),
-        s(Bars, tk("Behaviour"), "/bar/right_click", tk("Right-click on empty bar space"), tk("What opens when you right-click the bar between and around its items"), Choice(BAR_RIGHT_CLICK)),
+        s(Bars, tk("Auto-hide"), "/bar/auto_hide/mode", tk("Auto-hide"), tk("Slide the bar away; touch its edge to bring it back"), Choice(AUTO_HIDE)),
+        s(Bars, tk("Auto-hide"), "/bar/auto_hide/delay_ms", tk("Hide delay"), tk("How long the bar stays after the pointer leaves"), slider(0.0, 3000.0, 50.0, " ms")),
+        s(Bars, tk("Auto-hide"), "/bar/auto_hide/reveal_on_workspace_switch", tk("Peek on workspace switch"), tk("Show the hidden bar briefly when you change workspace or tag"), Toggle),
+        s(Bars, tk("Mouse"), "/bar/right_click", tk("Right-click on empty bar space"), tk("What opens when you right-click the bar between and around its items"), Choice(BAR_RIGHT_CLICK)),
         s(
             Bars,
-            tk("Behaviour"),
+            tk("Mouse"),
             "/bar/right_click_gaps",
             tk("Main menu in the bar's gaps"),
             tk("Right-clicking between a split bar's pieces opens the main menu; the rest of the desktop, and Main menu → Apps & tools → Desktop menu, still open the desktop's menu"),
             Toggle,
         ),
-        s(Bars, tk("Behaviour"), "/bar/middle_click/action", tk("Middle-click on empty bar space"), tk("What a middle click between and around the bar's items does"), Choice(CORNER)),
-        s(Bars, tk("Behaviour"), "/bar/middle_click/command", tk("Middle-click command"), tk("Run with sh -c when the action is Command"), Text { placeholder: "ghostty" }),
-        s(Bars, tk("Behaviour"), "/bar/scroll", tk("Scroll on empty bar space"), tk("Scrolling between and around the bar's items switches workspace or changes the volume"), Choice(BAR_SCROLL)),
+        s(Bars, tk("Mouse"), "/bar/middle_click/action", tk("Middle-click on empty bar space"), tk("What a middle click between and around the bar's items does"), Choice(CORNER)),
+        s(Bars, tk("Mouse"), "/bar/middle_click/command", tk("Middle-click command"), tk("Run with sh -c when the action is Command"), Text { placeholder: "ghostty" }),
+        s(Bars, tk("Mouse"), "/bar/scroll", tk("Scroll on empty bar space"), tk("Scrolling between and around the bar's items switches workspace or changes the volume"), Choice(BAR_SCROLL)),
+        s(Bars, tk("Mouse"), "/bar/click_through", tk("Click through empty space"), tk("Clicks between bar items reach the window below (no main menu on right-click there)"), Toggle),
         s(Bars, tk("Main menu"), "/panels/menu_translucent", tk("Glass menu"), tk("The main menu is see-through glass with solid cards on it"), Toggle),
         s(Bars, tk("Main menu"), "/panels/menu_opacity", tk("Glass opacity"), tk("How see-through the main menu's glass is"), Control::Slider { min: 0.2, max: 1.0, step: 0.01, unit: "" }),
-        s(Bars, tk("Main menu"), "/panels/surface_blur", tk("Glass blur"), tk("How blurred your wallpaper is behind the glass menu and glass side bars"), Choice(SURFACE_BLUR)),
+        s(Bars, tk("Main menu"), "/panels/surface_blur", tk("Glass blur"), tk("How blurred your wallpaper is behind the glass menu and regular glass sidebars"), Choice(SURFACE_BLUR)),
         s(Bars, tk("Main menu"), "/panels/blur_intensity", tk("Blur strength"), tk("Used with a custom blur; at 0 your wallpaper stays sharp"), Control::Slider { min: GLASS_BLUR.min as f64, max: GLASS_BLUR.max as f64, step: GLASS_BLUR.step as f64, unit: " px" }),
         s(Bars, tk("Main menu"), "/panels/menu_rail", tk("Rail"), tk("Every entry's name beside its icon, or a narrow icon-only column"), Choice(MENU_RAIL)),
         s(Bars, tk("Main menu"), "/panels/menu_rail_height", tk("Rail height"), tk("As tall as its buttons, or as tall as the panel beside it with the buttons spread evenly over it"), Choice(MENU_RAIL_HEIGHT)),
@@ -179,10 +197,10 @@ pub(super) fn entries() -> Vec<Setting> {
         s(Bars, tk("Main menu"), "/panels/menu_calligraphy", tk("Kufic calligraphy"), tk("The app and tool tiles wear a Kufic word instead of their geometric pattern"), Toggle),
         s(Bars, tk("Main menu"), "/panels/menu_tile_surface", tk("Tile surface"), tk("Flat fills (the default), raised 3D tiles with a glass rim, or see-through glass"), Choice(MENU_TILE_SURFACE)),
         s(Bars, tk("Main menu"), "/panels/menu_tile_shadow", tk("Tile shadow"), tk("How strong the shadow under Home cards and action tiles is (0 for none)"), Control::Slider { min: 0.0, max: 1.0, step: 0.05, unit: "" }),
-        s(Bars, tk("Behaviour"), "/bar/edge_on_maximize", tk("Edge frame when maximized"), tk("Fill the top bar when a window is explicitly maximized in Hyprland"), Toggle),
-        s(Bars, tk("Behaviour"), "/bar/edge_on_solo", tk("Edge frame for a single tiled window"), tk("Fill the top bar when one tiled window fills the workspace. Floating windows alone do not count."), Toggle),
-        s(Bars, tk("Behaviour"), "/bar/workspace_hover_list", tk("Workspace window list on hover"), tk("Hover over a workspace with two or more windows and click a title to switch to it"), Toggle),
-        s(Bars, tk("Behaviour"), "/bar/over_fullscreen", tk("Show over fullscreen windows"), tk("Keeps the bar and its panels above fullscreen apps; applies after a shell restart"), Toggle),
+        s(Bars, tk("Hyprland"), "/bar/edge_on_maximize", tk("Edge frame when maximized"), tk("Fill the top bar when a window is explicitly maximized in Hyprland"), Toggle),
+        s(Bars, tk("Hyprland"), "/bar/edge_on_solo", tk("Edge frame for a single tiled window"), tk("Fill the top bar when one tiled window fills the workspace. Floating windows alone do not count."), Toggle),
+        s(Bars, tk("Hyprland"), "/bar/workspace_hover_list", tk("Workspace window list on hover"), tk("Hover over a workspace with two or more windows and click a title to switch to it"), Toggle),
+        s(Bars, tk("Auto-hide"), "/bar/over_fullscreen", tk("Show over fullscreen windows"), tk("Keeps the bar and its panels above fullscreen apps; applies after a shell restart"), Toggle),
         // Wallpaper
         s(Wallpaper, tk("Desktop"), "/wallpaper/fill", tk("Fill mode"), tk("How images that don't match the screen are placed"), Choice(FILL)),
         s(Wallpaper, tk("Desktop"), "/wallpaper/fill_color", tk("Fill color"), tk("Behind Fit and Center (hex)"), Text { placeholder: "#000000" }),
@@ -228,7 +246,7 @@ pub(super) fn entries() -> Vec<Setting> {
         s(Wallpaper, tk("Video"), "/wallpaper/video/codec", tk("Codec"), tk("Auto plays a codec this GPU can decode in hardware, and converts only when it must"), Choice(VIDEO_CODEC)),
         s(Wallpaper, tk("Video"), "/wallpaper/video/decode", tk("Decode"), tk("Hardware decode uses the GPU when VA-API can; each frame is still painted on the CPU"), Choice(VIDEO_DECODE)),
         // Interface style
-        s(Themes, tk("Colors"), "/theme/adjustments/high_contrast", tk("High contrast"), tk("Pushes text and surfaces apart to WCAG AAA (7:1)"), Toggle),
+        s(Themes, tk("Colors"), "/theme/adjustments/contrast", tk("Contrast"), tk("How far text and surfaces stand apart. High reaches WCAG AAA (7:1)"), Choice(CONTRAST)),
         s(Themes, tk("Style"), "/style/radius_scale", tk("Corner roundness"), tk("Scales the radii of cards and tiles"), slider(0.0, 2.0, 0.05, "×")),
         s(Themes, tk("Style"), "/style/borders", tk("Panel borders"), tk("The outline and margin around floating panels, cards and popups. Off: album art and backgrounds reach the panel's edge"), Toggle),
         s(Themes, tk("Style"), "/theme/adjustments/rim_intensity", tk("Specular rim"), tk("Strength of glass edge highlights"), slider(0.0, 2.0, 0.05, "×")),
@@ -252,9 +270,15 @@ pub(super) fn entries() -> Vec<Setting> {
         s(Themes, COMPONENTS, "/style/progress_design", tk("Progress design"), tk("How meters and progress bars are drawn"), Choice(PROGRESS_DESIGN)),
         s(Themes, COMPONENTS, "/style/surface_corners", tk("Card corners"), tk("The corner family of cards; Corner roundness still sets their size"), Choice(SURFACE_CORNERS)),
         s(Themes, COMPONENTS, "/style/card_style", tk("Card style"), tk("How cards stand off their panel: tonal, raised on a shadow, outlined or sunk into it"), Choice(CARD_STYLE)),
+        s(Themes, COMPONENTS, "/style/list_design", tk("List design"), tk("How rows look in the lists of panels: networks, devices, the agenda, updates and more"), Choice(LIST_DESIGN)),
+        s(Themes, COMPONENTS, "/style/tile_design", tk("Tile design"), tk("The shape of the quick settings tiles, off and on"), Choice(TILE_DESIGN)),
+        s(Themes, COMPONENTS, "/style/badge_shape", tk("Icon badges"), tk("The plate behind icons at the head of panels, in rows and tiles, on notifications and on-screen displays"), Choice(BADGE_SHAPE)),
+        s(Themes, COMPONENTS, "/style/press_feedback", tk("Press feedback"), tk("How buttons, tiles and rows answer a press; with reduced motion they keep the classic one"), Choice(PRESS_FEEDBACK)),
         s(Themes, COMPONENTS, "/theme/adjustments/flat_colors", tk("Flat colors (no gradients)"), tk("Fills widgets, cards and accents with one solid color instead of a gradient; soft fades at the end of lists and over pictures stay"), Toggle),
         s(Themes, COMPONENTS, "/looks/keep_components", tk("Keep my component designs when changing looks"), tk("Off: picking a look also brings its component designs, which you can change afterwards"), Toggle),
         s(Typography, tk("Size"), "/typography/weight", tk("Text weight"), tk("Weight of body text across the shell"), Choice(WEIGHTS)),
+        s(Typography, tk("Size"), "/typography/display_weight", tk("Large text weight"), tk("Weight of large titles and numbers, such as the temperature or a panel's clock. Automatic keeps the one each was designed with"), Choice(DISPLAY_WEIGHTS)),
+        s(Typography, tk("Size"), "/typography/display_scale", tk("Large text size"), tk("Scales large titles and numbers in panels and on-screen displays"), slider(f64::from(mandara_config::TypographyConfig::DISPLAY_SCALE.0), f64::from(mandara_config::TypographyConfig::DISPLAY_SCALE.1), 0.05, "×")),
         s(Motion, tk("Springs"), "/motion/speed", tk("Animation speed"), tk("Plays every animation faster or slower with the same feel"), slider(0.25, 3.0, 0.05, "×")),
         // Date & time
         s(DateTime, tk("Clock"), "/general/clock_24h", tk("24-hour clock"), tk("Off shows AM / PM"), Toggle),
@@ -276,6 +300,7 @@ pub(super) fn entries() -> Vec<Setting> {
         s(DateTime, tk("Calendar"), "/calendar/enabled", tk("Show events"), tk("Events from your calendars in the clock panel. Add one with mandara msg calendar add <url or .ics> [name]; a contacts file (.vcf) shows its birthdays"), Toggle),
         s(DateTime, tk("Calendar"), "/calendar/agenda_days", tk("Agenda length"), tk("Upcoming days listed under the month"), slider(1.0, 31.0, 1.0, " d")),
         s(DateTime, tk("Calendar"), "/calendar/hide_past", tk("Hide finished events"), tk("Today's events disappear once they end"), Toggle),
+        s(DateTime, tk("Calendar"), "/calendar/my_events_color", tk("My events"), tk("The color of the events you add yourself, like #1e1e2e; empty is the theme's accent"), Text { placeholder: "#e0a458" }),
         s(DateTime, tk("Calendar"), "/calendar/refresh_minutes", tk("Refresh every"), tk("How often subscriptions are downloaded again"), slider(5.0, 720.0, 5.0, " min")),
         s(DateTime, tk("Calendar"), "/calendar/enabled", tk("Refresh calendars"), tk("Download every subscription again now"), Command { button: tk("Refresh"), args: &["calendar", "refresh"] }),
         s(DateTime, tk("Reminders"), "/calendar/reminders", tk("Event reminders"), tk("A notification before each event"), Toggle),
@@ -325,7 +350,7 @@ pub(super) fn entries() -> Vec<Setting> {
             tk("Unlock"),
             "/lock/biometric_trigger",
             tk("Biometric & passwordless unlock"),
-            tk("Off keeps empty Enter inert; On Enter starts a passwordless PAM check on empty Enter; On wake also runs one automatic scan after suspend or display wake"),
+            tk("Automatic shows the fingerprint first where the mandara-lock-fingerprint PAM service is installed; Off keeps empty Enter inert; On Enter starts a passwordless PAM check on empty Enter; On wake also runs one automatic scan after suspend or display wake"),
             Choice(LOCK_BIOMETRIC_TRIGGER),
         ),
         // Hot corners & screen corners
