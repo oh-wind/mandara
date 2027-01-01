@@ -251,6 +251,7 @@ pub struct ShellView {
     /// Bar auto-hide / per-output visibility, and this frame's bar shift.
     autohide: crate::bar::autohide::AutoHide,
     edge_reason: EdgeReason,
+    edge_blend: SpringValue<f32>,
     bar_shift: f32,
     /// The primary bar's layout length along its edge: a vertical bar stops
     /// between extra top/bottom bars.
@@ -931,6 +932,7 @@ impl ShellView {
             menu_anchor: 0.0,
             sidebar_cx: PanelCx::new(),
             edge_reason: initial_edge,
+            edge_blend: SpringValue::new(0.0, spring),
             autohide: crate::bar::autohide::AutoHide::new(
                 monitor_for_autohide,
                 |v: &mut ShellView| &mut v.autohide,
@@ -1308,6 +1310,7 @@ impl ShellView {
             }
             self.backdrop.snap_to_target();
             self.pill_radius.snap_to_target();
+            self.edge_blend.snap_to_target();
             self.pill_alpha.snap_to_target();
         }
         self.applied = Some(key);
@@ -2236,6 +2239,7 @@ impl ShellView {
         animating |= self.backdrop.step(dt);
         animating |= self.soft_dim.step(dt);
         animating |= self.pill_radius.step(dt);
+        animating |= self.edge_blend.step(dt);
         animating |= self.pill_alpha.step(dt);
         {
             let _scope = mandara_core::spring::MotionScope::new(
@@ -2917,6 +2921,7 @@ impl Render for ShellView {
             EdgeReason::Maximized => true,
             EdgeReason::Solo => true,
         };
+        self.edge_blend.set_target(if adaptive { 1.0 } else { 0.0 });
         fit_maximized_bar(&mut self.metrics, adaptive, cfg.bar().window_gap());
         self.capsule_ids.clone_from(&cfg.bar().item_capsule);
         let (panel_spring, panel_custom) = spring_for(PANEL_SPRING, &cfg.panels.spring);
@@ -3419,7 +3424,21 @@ impl Render for ShellView {
         }
 
         // ── Frame: bar strip, screen flares, panel drawer, sidebar ────────
-        if attached && m.floating_frame {
+        if self.edge_blend.is_animating() && m.position == BarPosition::Top {
+            // Reuse the moving backdrop instead of painting a full-width rectangle
+            // on the first frame. Keep blur and hit testing on the same bounds.
+            let b = shifted(self.backdrop.value());
+            let radius = px(m.radius * (1.0 - self.edge_blend.value().clamp(0.0, 1.0)));
+            if pill_alpha < BLUR_FROM_ALPHA {
+                bar_glass.rounded(b, Corners::all(radius));
+            }
+            if pill_alpha < OPAQUE_ALPHA {
+                root = root.child(place(b).id("bar-backdrop")
+                    .opacity(1.0 - pill_alpha).rounded(radius).bg(bar_fill_h)
+                    .children(bar_grain(radius)).empty_bar_space(cx)
+                    .when(!click_through, |el| el.child(self.mask.region())));
+            }
+        } else if attached && m.floating_frame {
             // A floating frame: one rounded slab clear of the screen edges.
             let frame = layout::orient(
                 m.position,
