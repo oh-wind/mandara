@@ -179,6 +179,9 @@ pub(super) fn entries() -> Vec<Setting> {
         s(Bars, tk("Main menu"), "/panels/menu_calligraphy", tk("Kufic calligraphy"), tk("The app and tool tiles wear a Kufic word instead of their geometric pattern"), Toggle),
         s(Bars, tk("Main menu"), "/panels/menu_tile_surface", tk("Tile surface"), tk("Flat fills (the default), raised 3D tiles with a glass rim, or see-through glass"), Choice(MENU_TILE_SURFACE)),
         s(Bars, tk("Main menu"), "/panels/menu_tile_shadow", tk("Tile shadow"), tk("How strong the shadow under Home cards and action tiles is (0 for none)"), Control::Slider { min: 0.0, max: 1.0, step: 0.05, unit: "" }),
+        s(Bars, tk("Behaviour"), "/bar/edge_on_maximize", tk("Edge frame when maximized"), tk("Fill the top bar when a window is explicitly maximized in Hyprland"), Toggle),
+        s(Bars, tk("Behaviour"), "/bar/edge_on_solo", tk("Edge frame for a single tiled window"), tk("Fill the top bar when one tiled window fills the workspace. Floating windows alone do not count."), Toggle),
+        s(Bars, tk("Behaviour"), "/bar/workspace_hover_list", tk("Workspace window list on hover"), tk("Hover over a workspace with two or more windows and click a title to switch to it"), Toggle),
         s(Bars, tk("Behaviour"), "/bar/over_fullscreen", tk("Show over fullscreen windows"), tk("Keeps the bar and its panels above fullscreen apps; applies after a shell restart"), Toggle),
         // Wallpaper
         s(Wallpaper, tk("Desktop"), "/wallpaper/fill", tk("Fill mode"), tk("How images that don't match the screen are placed"), Choice(FILL)),
