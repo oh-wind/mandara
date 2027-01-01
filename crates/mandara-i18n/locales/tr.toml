@@ -13129,3 +13129,15 @@
 "Hover over a workspace with two or more windows and click a title to switch to it" = "En az iki pencere içeren çalışma alanının üzerine gelin ve geçmek istediğiniz pencerenin başlığına tıklayın"
 "Workspace {workspace} \u00b7 {count} windows" = "Çalışma alanı {workspace} · {count} pencere"
 "Keep Mandara Login as your login screen. Otherwise the one you used before comes back." = "Giriş ekranı olarak Mandara Login kalsın. Aksi hâlde daha önce kullandığınız geri gelir."
+
+# Regional formats and optional plugins
+"Clock panel" = "Saat paneli"
+"Default for desktop clocks and widgets" = "Masaüstü saatleri ve araç takımları için varsayılan"
+"Find and share your location with plugins (GeoClue or IP)" = "Konumunu bul ve eklentilerle paylaş (GeoClue veya IP)"
+"Override individual plugin locations" = "Eklentilerin kendi konumları yerine kullan"
+"Region & calendar" = "Bölge ve takvim"
+"Shared location" = "Ortak konum"
+"Show both dates in the calendar" = "Takvimde her iki tarihi de göster"
+"System information and tools" = "Sistem bilgileri ve araçları"
+"The bar and lock screen use the system time zone." = "Çubuk ve kilit ekranı sistemin saat dilimini kullanır."
+"Weather and world clocks" = "Hava durumu ve dünya saatleri"

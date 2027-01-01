@@ -1368,7 +1368,7 @@ impl StudioView {
             }
             WidgetKind::Glance(x) => {
                 rows.push(toggle_row(p, t("Weather"), &id, "gweather", x.weather, glance_set(|x, v| x.weather = v), cx));
-                rows.push(hint(t("Shows the most pressing of: an event soon, the next prayer, a low battery, unread notifications, what plays."), p));
+                rows.push(hint(t("The date, the weather and the one thing worth knowing now"), p));
             }
             WidgetKind::Github(x) => {
                 let f = self.list_field(format!("dw-ghuser-{id}"), &x.user, tk("Your GitHub user name"), Rc::new(edit_field(&id, |w, v| {

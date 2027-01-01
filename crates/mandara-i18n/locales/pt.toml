@@ -12787,3 +12787,15 @@
 "Hover over a workspace with two or more windows and click a title to switch to it" = "Passe o ponteiro sobre uma área de trabalho com duas ou mais janelas e clique em um título para alternar"
 "Workspace {workspace} \u00b7 {count} windows" = "Área de trabalho {workspace} · {count} janelas"
 "Keep Mandara Login as your login screen. Otherwise the one you used before comes back." = "Manter o Mandara Login como tela de login. Caso contrário, volta a que você usava antes."
+
+# Regional formats and optional plugins
+"Clock panel" = "Painel do relógio"
+"Default for desktop clocks and widgets" = "Padrão para relógios e widgets da área de trabalho"
+"Find and share your location with plugins (GeoClue or IP)" = "Encontrar e compartilhar sua localização com os plugins (GeoClue ou IP)"
+"Override individual plugin locations" = "Substituir as localizações de cada plugin"
+"Region & calendar" = "Região e calendário"
+"Shared location" = "Localização compartilhada"
+"Show both dates in the calendar" = "Mostrar as duas datas no calendário"
+"System information and tools" = "Informações e ferramentas do sistema"
+"The bar and lock screen use the system time zone." = "A barra e a tela de bloqueio usam o fuso horário do sistema."
+"Weather and world clocks" = "Clima e relógios mundiais"

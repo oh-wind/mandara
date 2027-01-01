@@ -12891,3 +12891,15 @@
 "Hover over a workspace with two or more windows and click a title to switch to it" = "Arahkan penunjuk ke ruang kerja dengan dua jendela atau lebih dan klik judul untuk beralih"
 "Workspace {workspace} \u00b7 {count} windows" = "Ruang kerja {workspace} · {count} jendela"
 "Keep Mandara Login as your login screen. Otherwise the one you used before comes back." = "Pertahankan Mandara Login sebagai layar masuk. Jika tidak, yang Anda pakai sebelumnya kembali."
+
+# Regional formats and optional plugins
+"Clock panel" = "Panel jam"
+"Default for desktop clocks and widgets" = "Bawaan untuk jam dan widget desktop"
+"Find and share your location with plugins (GeoClue or IP)" = "Cari lokasi Anda dan bagikan dengan plugin (GeoClue atau IP)"
+"Override individual plugin locations" = "Ganti lokasi tiap plugin"
+"Region & calendar" = "Wilayah dan kalender"
+"Shared location" = "Lokasi bersama"
+"Show both dates in the calendar" = "Tampilkan kedua tanggal di kalender"
+"System information and tools" = "Informasi dan alat sistem"
+"The bar and lock screen use the system time zone." = "Bilah dan layar kunci menggunakan zona waktu sistem."
+"Weather and world clocks" = "Cuaca dan jam dunia"

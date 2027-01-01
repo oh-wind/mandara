@@ -2624,6 +2624,23 @@ mod tests {
     use serde_json::Value;
 
     #[test]
+    fn optional_settings_follow_their_plugins_but_shared_location_stays() {
+        let mut r = PluginRegistry::default();
+        mandara_ui::plugins::register_builtin(&mut r);
+        let mut cfg = ShellConfig::default();
+        for id in ["prayer-times", "jannah", "quran", "hadith"] {
+            let m = r.manifest(id).unwrap();
+            let shown = |cfg: &ShellConfig| shown_settings(m, cfg, Some(&r)).0;
+            assert!(shown(&cfg).iter().all(|s| !in_own_table(id, s.path)));
+            mandara_plugins::lifecycle::restore(&mut cfg, id, None);
+            assert_eq!(shown(&cfg).len(), plugin_settings(m).len(), "{id}");
+            mandara_plugins::lifecycle::remove(&mut cfg, id, id).unwrap();
+            assert!(shown(&cfg).iter().all(|s| !in_own_table(id, s.path)));
+        }
+        assert_eq!(registry::required_plugin("/location/shared"), None);
+    }
+
+    #[test]
     fn plugins_own_their_tables_and_sections() {
         assert!(owns("weather", "/plugins/settings/weather/latitude"));
         assert!(!owns("weather", "/plugins/settings/weathervane/x"));

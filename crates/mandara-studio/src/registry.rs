@@ -971,6 +971,12 @@ const BRIGHTNESS_KEYS: [&str; 2] = ["/displays/brightness/", "/displays/soft_bri
 /// The plugin a setting belongs to: its rows show only while that plugin
 /// is on (Wallhaven's search options, the cursor settings, the pills).
 pub fn required_plugin(path: &str) -> Option<&'static str> {
+    // Only plugin-specific rows are conditional. Shared location and
+    // calendar preferences remain usable independently of these plugins.
+    if let Some(id) = path.strip_prefix("/plugins/settings/").and_then(|p| p.split_once('/').map(|(id, _)| id)) {
+        use mandara_ui::plugins::{hadith, jannah, prayer, quran};
+        return [prayer::ID, jannah::ID, hadith::ID, quran::ID].into_iter().find(|&owner| owner == id);
+    }
     if path.starts_with("/wallpaper/wallhaven") {
         Some(mandara_config::upgrade::WALLHAVEN_ID)
     } else if path.starts_with("/wallpaper/depth") {

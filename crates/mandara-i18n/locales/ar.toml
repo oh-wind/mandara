@@ -13222,3 +13222,15 @@
 "Hover over a workspace with two or more windows and click a title to switch to it" = "مرّر المؤشر فوق مساحة عمل بها نافذتان أو أكثر وانقر على عنوان النافذة للانتقال إليها"
 "Workspace {workspace} \u00b7 {count} windows" = "مساحة العمل {workspace} · عدد النوافذ {count}"
 "Keep Mandara Login as your login screen. Otherwise the one you used before comes back." = "إبقاء Mandara Login شاشةً للدخول. وإلا فستعود الشاشة التي كنت تستخدمها من قبل."
+
+# Regional formats and optional plugins
+"Clock panel" = "لوحة الساعة"
+"Default for desktop clocks and widgets" = "الإعداد الافتراضي لساعات سطح المكتب وعناصره"
+"Find and share your location with plugins (GeoClue or IP)" = "حدّد موقعك وشاركه مع الإضافات (GeoClue أو IP)"
+"Override individual plugin locations" = "تجاوز المواقع الخاصة بكل إضافة"
+"Region & calendar" = "المنطقة والتقويم"
+"Shared location" = "الموقع المشترك"
+"Show both dates in the calendar" = "عرض التاريخين في التقويم"
+"System information and tools" = "معلومات النظام وأدواته"
+"The bar and lock screen use the system time zone." = "يستخدم الشريط وشاشة القفل المنطقة الزمنية للنظام."
+"Weather and world clocks" = "الطقس والساعات العالمية"

@@ -36,7 +36,7 @@ const fn tab(section: Section, slug: &'static str, title: &'static str, icon: &'
 }
 
 /// Every tab, by page and in display order; a page opens on its first.
-pub static SECTION_TABS: [SectionTab; 47] = [
+pub static SECTION_TABS: [SectionTab; 48] = [
     tab(Section::Dock, "apps", tk("Apps"), "tiles", &[wf::DOCK_APPS], &["pinned"]),
     tab(Section::Dock, "layout", tk("Layout"), "window", &[wf::DOCK_PLACEMENT, wf::DOCK_SIZE, wf::DOCK_MAGNIFICATION], &["placement", "size", "magnification"]),
     tab(Section::Dock, "behaviour", tk("Behaviour"), "pointer", &[wf::DOCK_HIDE, wf::DOCK_LAUNCHING, wf::DOCK_NAMES], &["behavior", "auto-hide"]),
@@ -76,9 +76,10 @@ pub static SECTION_TABS: [SectionTab; 47] = [
     tab(Section::Input, "keyboard", tk("Keyboard"), "keyboard", &[system::KEYBOARD], &["layouts"]),
     tab(Section::Input, "mouse", tk("Mouse"), "pointer", &[system::MOUSE, system::FOCUS], &["pointer", "focus"]),
     tab(Section::Input, "touchpad", tk("Touchpad"), "crop", &[system::TOUCHPAD], &["trackpad", "gestures"]),
-    tab(Section::DateTime, "clock", tk("Clock"), "clock", &[tk("Clock"), tk("Formats"), DESKTOP_CLOCKS], &["formats", "time", "zone"]),
+    tab(Section::DateTime, "clock", tk("Clock"), "clock", &[tk("Clock"), tk("Formats")], &["formats", "time", "zone"]),
     tab(Section::DateTime, "calendar", tk("Calendar"), "calendar", &[tk("Calendar"), tk("Reminders")], &["events", "reminders"]),
     tab(Section::DateTime, "weather", tk("Weather"), "cloud-sun", &[tk("Location"), tk("Weather")], &["location"]),
+    tab(Section::DateTime, "advanced", tk("Region & calendar"), "globe", &[tk("Clock panel"), DESKTOP_CLOCKS], &["region", "digits"]),
     tab(Section::Compositor, "overview", tk("Overview"), "tiles", &[tk("Integration")], &["integration", "doctor"]),
     tab(Section::Compositor, "look", tk("Look"), "palette", &[tk("Window look"), tk("Effects")], &["appearance", "effects", "borders", "gaps"]),
     tab(Section::Compositor, "rules", tk("Window rules"), "sliders", &[], &["window-rules"]),
@@ -176,6 +177,15 @@ mod tests {
         assert_eq!(parse(Section::Dock, " Look ").map(|t| t.slug), Some("appearance"));
         assert_eq!(parse(Section::Dock, "history"), None);
         assert!(of(Section::About).is_empty());
+    }
+
+    #[test]
+    fn regional_options_have_their_own_tab() {
+        let advanced = parse(Section::DateTime, "advanced").unwrap();
+        for path in ["/datetime/hijri_dates", "/datetime/eastern_numerals", "/datetime/desktop_calendar", "/datetime/desktop_numerals"] {
+            let row = registry::settings().iter().find(|s| s.path == path).unwrap();
+            assert_eq!(title_for(row), Some(advanced.title), "{path}");
+        }
     }
 
     #[test]

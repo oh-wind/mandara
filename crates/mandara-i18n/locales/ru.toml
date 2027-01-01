@@ -13168,3 +13168,15 @@
 "Hover over a workspace with two or more windows and click a title to switch to it" = "Наведите указатель на рабочее пространство с двумя или более окнами и нажмите на заголовок нужного окна"
 "Workspace {workspace} \u00b7 {count} windows" = "Рабочее пространство {workspace} · Окон: {count}"
 "Keep Mandara Login as your login screen. Otherwise the one you used before comes back." = "Оставить Mandara Login экраном входа. Иначе вернётся тот, которым вы пользовались раньше."
+
+# Regional formats and optional plugins
+"Clock panel" = "Панель часов"
+"Default for desktop clocks and widgets" = "По умолчанию для часов и виджетов рабочего стола"
+"Find and share your location with plugins (GeoClue or IP)" = "Определить местоположение и передать его плагинам (GeoClue или IP)"
+"Override individual plugin locations" = "Заменять местоположения отдельных плагинов"
+"Region & calendar" = "Регион и календарь"
+"Shared location" = "Общее местоположение"
+"Show both dates in the calendar" = "Показывать обе даты в календаре"
+"System information and tools" = "Сведения о системе и инструменты"
+"The bar and lock screen use the system time zone." = "Панель и экран блокировки используют системный часовой пояс."
+"Weather and world clocks" = "Погода и мировые часы"

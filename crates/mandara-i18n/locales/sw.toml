@@ -12788,3 +12788,15 @@
 "Hover over a workspace with two or more windows and click a title to switch to it" = "Elekeza kishale kwenye eneo la kazi lenye madirisha mawili au zaidi na ubofye kichwa cha dirisha unalotaka"
 "Workspace {workspace} \u00b7 {count} windows" = "Eneo la kazi {workspace} · Madirisha {count}"
 "Keep Mandara Login as your login screen. Otherwise the one you used before comes back." = "Baki na Mandara Login kama skrini ya kuingia. Vinginevyo ile uliyotumia awali inarudi."
+
+# Regional formats and optional plugins
+"Clock panel" = "Paneli ya saa"
+"Default for desktop clocks and widgets" = "Chaguo-msingi la saa na wijeti za eneo-kazi"
+"Find and share your location with plugins (GeoClue or IP)" = "Tafuta eneo lako na ulishiriki na programu jalizi (GeoClue au IP)"
+"Override individual plugin locations" = "Tumia badala ya maeneo ya kila programu jalizi"
+"Region & calendar" = "Eneo na kalenda"
+"Shared location" = "Eneo la pamoja"
+"Show both dates in the calendar" = "Onyesha tarehe zote mbili kwenye kalenda"
+"System information and tools" = "Taarifa na zana za mfumo"
+"The bar and lock screen use the system time zone." = "Upau na skrini ya kufunga hutumia saa za eneo la mfumo."
+"Weather and world clocks" = "Hali ya hewa na saa za dunia"

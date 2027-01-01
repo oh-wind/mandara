@@ -307,7 +307,7 @@ pub fn register(r: &mut PluginRegistry) {
         r.desktop_widget(if menu { kind.in_menu() } else { kind });
     }
 
-    plugin(r, ids::INFO, tk("Desktop info"), tk("Your machine at a glance, screen time, the next prayer, a search field, your GitHub year, exchange rates, AI usage and your games"));
+    plugin(r, ids::INFO, tk("Desktop info"), tk("System information and tools"));
     let info: [(&str, &'static str, &'static str, &'static str, fn() -> WidgetKind, bool); 11] = [
         ("fetch", tk("Machine card"), tk("System, kernel, processor, graphics, memory, uptime, like a terminal fetch"), "monitor", || WidgetKind::Fetch(FetchWidget::default()), true),
         ("fetch-grid", tk("Machine tiles"), tk("The same as a grid of tiles"), "monitor", || WidgetKind::Fetch(FetchWidget { layout: FetchLayout::Grid, logo: false, colors: false, ..FetchWidget::default() }), false),

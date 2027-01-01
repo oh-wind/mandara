@@ -6,6 +6,9 @@ About → What's new shows it too.
 
 ## Unreleased
 
+- Studio groups regional calendars and digits in Region & calendar. Optional
+  plugin settings and book downloads appear when their plugins are on.
+
 - Prayer cards now follow the Prayer times switch and keep their layout when hidden.
 
 - On Hyprland, keep typing as the pointer crosses the bar. The primary top

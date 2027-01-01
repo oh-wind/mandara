@@ -13125,3 +13125,15 @@
 "Mandara Login can't be removed this way (see above)." = "无法以这种方式移除 Mandara Login（见上文）。"
 "Undoes the uninstall of Mandara Login." = "撤销对 Mandara Login 的卸载。"
 "Keep Mandara Login as your login screen. Otherwise the one you used before comes back." = "保留 Mandara Login 作为登录界面。否则会恢复你之前使用的登录界面。"
+
+# Regional formats and optional plugins
+"Clock panel" = "时钟面板"
+"Default for desktop clocks and widgets" = "桌面时钟和小组件的默认设置"
+"Find and share your location with plugins (GeoClue or IP)" = "通过 GeoClue 或 IP 定位并与插件共享位置"
+"Override individual plugin locations" = "优先使用此位置，覆盖插件各自的位置设置"
+"Region & calendar" = "区域与历法"
+"Shared location" = "共享位置"
+"Show both dates in the calendar" = "在日历中同时显示两种日期"
+"System information and tools" = "系统信息与工具"
+"The bar and lock screen use the system time zone." = "状态栏和锁屏使用系统时区。"
+"Weather and world clocks" = "天气与世界时钟"

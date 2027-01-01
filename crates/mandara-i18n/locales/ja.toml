@@ -13131,3 +13131,15 @@
 "Hover over a workspace with two or more windows and click a title to switch to it" = "ウィンドウが 2 つ以上あるワークスペースにポインターを合わせ、タイトルをクリックして切り替えます"
 "Workspace {workspace} \u00b7 {count} windows" = "ワークスペース {workspace} · ウィンドウ {count} 個"
 "Keep Mandara Login as your login screen. Otherwise the one you used before comes back." = "Mandara Login をログイン画面として残します。指定しないと、以前のログイン画面に戻ります。"
+
+# Regional formats and optional plugins
+"Clock panel" = "時計パネル"
+"Default for desktop clocks and widgets" = "デスクトップ時計とウィジェットの既定値"
+"Find and share your location with plugins (GeoClue or IP)" = "GeoClue または IP で現在地を取得してプラグインと共有"
+"Override individual plugin locations" = "プラグインごとの場所より優先する"
+"Region & calendar" = "地域と暦"
+"Shared location" = "共有の場所"
+"Show both dates in the calendar" = "カレンダーに両方の日付を表示"
+"System information and tools" = "システム情報とツール"
+"The bar and lock screen use the system time zone." = "バーとロック画面はシステムのタイムゾーンを使います。"
+"Weather and world clocks" = "天気と世界時計"

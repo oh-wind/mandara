@@ -445,7 +445,7 @@ impl TimeCard {
                         "{place} is in {zone} ({offset}), but your clock uses {system} ({system_offset})",
                         &[("place", &place), ("zone", &zone_shown), ("offset", &label(zone)), ("system", &system_shown), ("system_offset", &label(system))],
                     )))
-                    .child(div().text_size(px(TEXT_12_PX)).text_color(p.on_surface_variant.hsla()).child(mandara_ui::bidi::paragraph(t("The bar, the lock screen and prayer times all follow the clock, so they show the wrong time there.")))),
+                    .child(div().text_size(px(TEXT_12_PX)).text_color(p.on_surface_variant.hsla()).child(mandara_ui::bidi::paragraph(t("The bar and lock screen use the system time zone.")))),
             )
             .child(fix)
             .into_any_element()

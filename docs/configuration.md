@@ -507,6 +507,24 @@ while **Desktop info** and **Prayer times** are enabled. Turning either off
 hides placed cards without deleting their positions. Enable both to bring
 them back.
 
+Choose **Date, Time & Location → Region & calendar** to set desktop digits
+and calendars or show a second date and Eastern Arabic digits in the clock
+panel. These controls work independently of the optional plugins.
+
+**Plugins → Installed → Removed Mandara plugins** lets you restore Prayer
+times, Jannah, Hadith or Qur'an individually. Removal hides a plugin from the
+bar designer and preserves its settings. Its own options appear in settings
+search when it is on. Maintenance offers the Hadith and Qur'an downloads
+only when their respective plugins are on. Removing a plugin leaves its
+downloaded files intact.
+
+For a 24-hour desktop with Monday first, the Gregorian calendar and Western
+digits, set `general.clock_24h = true`, `general.week_start = "monday"`,
+`datetime.desktop_calendar = "gregorian"` and `datetime.desktop_numerals = "western"`.
+The World clock plugin reads `cities` from `[plugins.settings.world-clock]`,
+for example `"Shanghai, Tokyo, London, New York"`. Changing this list does
+not enable the plugin or affect the weather location.
+
 ## Guard
 
 `crates/mandara-ui/tests/no_hardcoded.rs` scans the shell, Studio, greeter

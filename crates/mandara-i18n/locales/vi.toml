@@ -12788,3 +12788,15 @@
 "Hover over a workspace with two or more windows and click a title to switch to it" = "Di chuột lên không gian làm việc có ít nhất hai cửa sổ rồi nhấp vào tiêu đề để chuyển đến cửa sổ đó"
 "Workspace {workspace} \u00b7 {count} windows" = "Không gian làm việc {workspace} · {count} cửa sổ"
 "Keep Mandara Login as your login screen. Otherwise the one you used before comes back." = "Giữ Mandara Login làm màn hình đăng nhập. Nếu không, màn hình bạn dùng trước đây sẽ trở lại."
+
+# Regional formats and optional plugins
+"Clock panel" = "Bảng đồng hồ"
+"Default for desktop clocks and widgets" = "Mặc định cho đồng hồ và tiện ích trên màn hình nền"
+"Find and share your location with plugins (GeoClue or IP)" = "Tìm và chia sẻ vị trí với các phần bổ trợ (GeoClue hoặc IP)"
+"Override individual plugin locations" = "Ghi đè vị trí riêng của từng phần bổ trợ"
+"Region & calendar" = "Khu vực và lịch"
+"Shared location" = "Vị trí chung"
+"Show both dates in the calendar" = "Hiện cả hai ngày trên lịch"
+"System information and tools" = "Thông tin và công cụ hệ thống"
+"The bar and lock screen use the system time zone." = "Thanh và màn hình khóa dùng múi giờ hệ thống."
+"Weather and world clocks" = "Thời tiết và đồng hồ thế giới"

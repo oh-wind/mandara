@@ -12789,3 +12789,15 @@
 "Hover over a workspace with two or more windows and click a title to switch to it" = "రెండు లేదా అంతకంటే ఎక్కువ విండోలు ఉన్న పని స్థలంపై పాయింటర్ ఉంచి కావలసిన విండో శీర్షికను క్లిక్ చేయండి"
 "Workspace {workspace} \u00b7 {count} windows" = "పని స్థలం {workspace} · {count} విండోలు"
 "Keep Mandara Login as your login screen. Otherwise the one you used before comes back." = "Mandara Loginనే లాగిన్ స్క్రీన్‌గా ఉంచండి. లేకపోతే మీరు ముందు వాడినది తిరిగి వస్తుంది."
+
+# Regional formats and optional plugins
+"Clock panel" = "గడియార ప్యానెల్"
+"Default for desktop clocks and widgets" = "డెస్క్‌టాప్ గడియారాలు, విడ్జెట్‌ల కోసం డిఫాల్ట్"
+"Find and share your location with plugins (GeoClue or IP)" = "మీ స్థానాన్ని కనుగొని ప్లగిన్‌లతో పంచుకోండి (GeoClue లేదా IP)"
+"Override individual plugin locations" = "ప్లగిన్‌ల ప్రత్యేక స్థానాలకు బదులుగా దీన్ని వాడండి"
+"Region & calendar" = "ప్రాంతం మరియు క్యాలెండర్"
+"Shared location" = "ఉమ్మడి స్థానం"
+"Show both dates in the calendar" = "క్యాలెండర్‌లో రెండు తేదీలనూ చూపించు"
+"System information and tools" = "సిస్టమ్ సమాచారం మరియు సాధనాలు"
+"The bar and lock screen use the system time zone." = "బార్ మరియు లాక్ స్క్రీన్ సిస్టమ్ సమయ మండలాన్ని వాడుతాయి."
+"Weather and world clocks" = "వాతావరణం మరియు ప్రపంచ గడియారాలు"

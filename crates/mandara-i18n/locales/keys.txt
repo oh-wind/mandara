@@ -1761,6 +1761,7 @@ Clock
 Clock color
 Clock depth
 Clock formats, calendars, location and weather
+Clock panel
 Clock size
 Clock style
 Clocks & time
@@ -2289,6 +2290,7 @@ Default apps & startup
 Default apps per category (from mimeapps.list)
 Default apps, autostart and preferred apps
 Default column width
+Default for desktop clocks and widgets
 Default items
 Default list
 Default search
@@ -3091,6 +3093,7 @@ Find GPUI projects by name; Enter opens the project link
 Find Steam Workshop folders
 Find a surah by name or number…
 Find a window by title or app; Enter focuses it
+Find and share your location with plugins (GeoClue or IP)
 Find apps by everyday words
 Find communities
 Find coordinates
@@ -3106,7 +3109,6 @@ Find the current wallpaper's subject again (skipped when it isn't confident)
 Find the current wallpaper's subject again with the chosen mode
 Find the feeds a website offers
 Find the subject with
-Find your location now (GeoClue, or one IP lookup) and share it with weather and prayer times
 Finding installed apps…
 Finding the latest release…
 Finds lines of text in screenshots (PP-OCRv5 mobile)
@@ -3299,7 +3301,6 @@ Fonts left to do: {count}
 Food
 For Liquid glass
 For developers
-For every desktop clock and widget except Hadith, Qur'an and Jannah; one that chooses its own in Desktop widgets keeps it
 For everyone (--system)
 For glass pills at the top or bottom
 For me (--user)
@@ -4229,7 +4230,6 @@ Isaac Newton
 Isabel Allende
 Isha
 Islamic daily prayer times and countdown (opt-in)
-Islamic day numbers under each day and the Hijri month in the clock panel's calendar (Prayer times' adjustment applies)
 Island
 It appears in Marketplace, ranked by stars. Archives up to {mb} MB; paths, links and the id are checked on install.
 It asks for these. Each stays off until you switch it on, and you can switch it off again at any time.
@@ -6440,6 +6440,7 @@ Over fullscreen apps
 Over the bottom group
 Overlay
 Override
+Override individual plugin locations
 Override the unit for wind
 Overview
 Overview card gap
@@ -7260,6 +7261,7 @@ Regenerate the drop-in (rules, binds, border colors) and reload
 Regenerated Mandara's drop-in.
 Regenerating the drop-in
 Region
+Region & calendar
 Region, window and screen capture, and screen recording
 Regular
 Regular sidebar
@@ -8102,6 +8104,7 @@ Share your food with the needy and sit a while with the sick.
 Shared
 Shared IPC
 Shared from Mandara
+Shared location
 Shared memory
 Shared resources
 Shared {n}
@@ -8156,6 +8159,7 @@ Show an app under your own name (empty name restores it)
 Show an on-screen display with the current value
 Show apps asking for attention
 Show available devices
+Show both dates in the calendar
 Show clearly-labelled demo accounts instead of the keyring (on/off)
 Show code
 Show completed
@@ -8247,7 +8251,6 @@ Shows on: {displays}
 Shows only while a player is loaded.
 Shows the apps and libraries of the awesome-gpui list, with their pictures, in Studio
 Shows the exact plan first: every file it changes and every command it runs
-Shows the most pressing of: an event soon, the next prayer, a low battery, unread notifications, what plays.
 Shows the new recording in your file manager
 Shows the shell's CPU, memory and video memory live, with Studio's own usage beside it
 Shows the switcher for three seconds without taking the keyboard
@@ -8774,6 +8777,7 @@ System default
 System folders come from $XDG_DATA_DIRS: distribution packages create them, and they're opt-in and read-only.
 System fonts
 System gauges
+System information and tools
 System meters
 System monitor
 System packages
@@ -9069,6 +9073,7 @@ The backup history is too large to display.
 The backup operation did not finish.
 The backup password file must belong to you and have permissions 0600.
 The backup progress record is too large.
+The bar and lock screen use the system time zone.
 The bar chip is hidden
 The bar chip isn't placed
 The bar floats over windows while it auto-hides
@@ -9088,7 +9093,6 @@ The bar's battery chip breathes coral while the charge is critical
 The bar's battery chip breathes gently while it charges (never with Reduce motion)
 The bar's items
 The bar's main menu
-The bar, the lock screen and prayer times all follow the clock, so they show the wrong time there.
 The battery is nearly empty. Plug in the charger to cancel.
 The battery reading turns coral at or below this charge
 The battery's percentage beside its icon
@@ -9170,7 +9174,6 @@ The cursor disappears on a key press and returns when the pointer moves
 The cursor theme catalog (variants, licence, installed, active) and other installed themes
 The curves where a regular sidebar meets the bar and the screen edge, and where its panels pour out
 The date next to the time
-The date on desktop clocks and widgets; from the language is the Gregorian date, with the Hijri one beside it in Arabic, Persian and Urdu
 The date under the clock
 The date, the weather and the one thing worth knowing now
 The day
@@ -9484,7 +9487,6 @@ The shape and motion of buttons in panels, the sidebar, the main menu and Studio
 The shape of icon-sized pill items; the bar's own shape, or a round Material 3 Expressive shape
 The shape of the quick settings tiles, off and on
 The share expired
-The shared location used by weather and prayer times
 The shell couldn't re-read its settings. Try again.
 The shell did not start the job
 The shell didn't answer: {error}
@@ -10599,7 +10601,7 @@ We suffer more often in imagination than in reality.
 Weak
 Weather
 Weather & sky
-Weather and prayer times always follow this location, even when they have their own
+Weather and world clocks
 Weather disc
 Weather line
 Weather request failed: {error}
@@ -10607,7 +10609,6 @@ Weather ribbon
 Weather sentence
 Weather unavailable
 Weather, feeds and online services
-Weather, prayer times, world clocks and more at a glance
 Web & shortcuts
 Web addresses as colourful tiles
 Web browser
@@ -11021,7 +11022,6 @@ Your login screen stays as it is.
 Your login screen's settings ({path}) and the backups ({folder}) stay.
 Your logo or picture at boot
 Your looks
-Your machine at a glance, screen time, the next prayer, a search field, your GitHub year, exchange rates, AI usage and your games
 Your marketplace plugins are current
 Your name for this device (empty: its own name)
 Your names & icons

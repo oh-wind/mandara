@@ -12890,3 +12890,15 @@
 "Hover over a workspace with two or more windows and click a title to switch to it" = "창이 두 개 이상 있는 작업 공간에 마우스를 올리고 제목을 클릭하여 해당 창으로 전환합니다"
 "Workspace {workspace} \u00b7 {count} windows" = "작업 공간 {workspace} · 창 {count}개"
 "Keep Mandara Login as your login screen. Otherwise the one you used before comes back." = "Mandara Login을 로그인 화면으로 유지합니다. 그러지 않으면 이전에 사용하던 화면으로 돌아갑니다."
+
+# Regional formats and optional plugins
+"Clock panel" = "시계 패널"
+"Default for desktop clocks and widgets" = "데스크톱 시계와 위젯의 기본값"
+"Find and share your location with plugins (GeoClue or IP)" = "GeoClue 또는 IP로 위치를 찾아 플러그인과 공유"
+"Override individual plugin locations" = "플러그인별 위치 대신 사용"
+"Region & calendar" = "지역 및 달력"
+"Shared location" = "공유 위치"
+"Show both dates in the calendar" = "달력에 두 날짜 모두 표시"
+"System information and tools" = "시스템 정보 및 도구"
+"The bar and lock screen use the system time zone." = "바와 잠금 화면은 시스템 시간대를 사용합니다."
+"Weather and world clocks" = "날씨 및 세계 시계"

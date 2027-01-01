@@ -387,7 +387,7 @@ impl StudioView {
             let (result, on_stop) = task.await;
             let Ok(settled) = this.update(cx, |this, cx| {
                 this.maint.jobs.remove(&key);
-                if key == "quran" && maintenance_on(cx) {
+                if key == "quran" && maintenance_on(cx) && download_enabled(mandara_ui::plugins::quran::ID, cx) {
                     this.maint_quran_disk(cx);
                 }
                 let settled = settle(result, stop.load(Ordering::Acquire), on_stop);
@@ -482,6 +482,7 @@ impl StudioView {
     /// Refresh diagnostics after relevant settings change and show actions per check.
     pub(super) fn maintenance(&mut self, p: &MandaraPalette, window: &mut gpui::Window, cx: &mut Context<Self>) -> AnyElement {
         let on = maintenance_on(cx);
+        let quran_on = on && download_enabled(mandara_ui::plugins::quran::ID, cx);
         if on {
             let icons = mandara_ui::state::config(cx).read(cx).get().appearance.icon_theme.clone();
             if self.maint.icons.as_ref() != Some(&icons) {
@@ -493,7 +494,10 @@ impl StudioView {
             }
             // The Qur'an's files: read on each visit and recheck, and again
             // when the plugin's language or translation changes.
-            let stale = {
+            if !quran_on {
+                self.maint.quran_for = None;
+            }
+            let stale = quran_on && {
                 let cfg = mandara_ui::state::config(cx).read(cx).get();
                 self.maint.quran_stale(quran_language(cfg))
             };
@@ -646,31 +650,33 @@ impl StudioView {
             downloads.push(grouped::row(Some(model.icon), tr(model.title)).caption(format!("{} · {}", tr(model.purpose), human(model.download_size()))).trailing(presence(installed)).trailing(action).render(stack, mono.clone(), p));
         }
 
-        // The Hadith plugin's library (downloaded by the shell, which hears
-        // about a removal through its status command).
-        let (collections, bytes) = mandara_services::hadith::store::summary();
-        let installed = collections > 0;
-        let key = "hadith-library".to_string();
-        let caption = if installed {
-            format!("{} · {}", tf("{n} collections from hadith-api (public domain)", &[("n", &collections)]), human(bytes))
-        } else {
-            t("Collections the Hadith plugin downloads from hadith-api (public domain)").to_string()
-        };
-        let action = if installed {
-            button("rm-hadith".into(), t("Remove").into(), Some(&key), ButtonKind::Tonal).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.maint_job("hadith-library".into(), Runs::WithPlugin, cx, |_| {
-                    let freed = mandara_services::hadith::store::remove_all()?;
-                    Ok((tf("Hadith library removed · {size} freed", &[("size", &human(freed))]), vec![vec!["hadith".into(), "status".into()]]))
-                });
-            }))
-        } else {
-            button("dl-hadith".into(), t("Download").into(), Some(&key), ButtonKind::Primary).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.maint_job("hadith-library".into(), Runs::WithPlugin, cx, |_| Ok((t("Downloading in the Hadith panel").to_string(), vec![vec!["hadith".into(), "download".into()]])));
-            }))
-        };
-        downloads.push(grouped::row(Some("hadith"), t("Hadith library")).caption(caption).trailing(presence(installed)).trailing(action).render(stack, mono.clone(), p));
+        if download_enabled(mandara_ui::plugins::hadith::ID, cx) {
+            // The Hadith plugin's library (downloaded by the shell, which hears
+            // about a removal through its status command).
+            let (collections, bytes) = mandara_services::hadith::store::summary();
+            let installed = collections > 0;
+            let key = "hadith-library".to_string();
+            let caption = if installed {
+                format!("{} · {}", tf("{n} collections from hadith-api (public domain)", &[("n", &collections)]), human(bytes))
+            } else {
+                t("Collections the Hadith plugin downloads from hadith-api (public domain)").to_string()
+            };
+            let action = if installed {
+                button("rm-hadith".into(), t("Remove").into(), Some(&key), ButtonKind::Tonal).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.maint_job("hadith-library".into(), Runs::WithPlugin, cx, |_| {
+                        let freed = mandara_services::hadith::store::remove_all()?;
+                        Ok((tf("Hadith library removed · {size} freed", &[("size", &human(freed))]), vec![vec!["hadith".into(), "status".into()]]))
+                    });
+                }))
+            } else {
+                button("dl-hadith".into(), t("Download").into(), Some(&key), ButtonKind::Primary).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.maint_job("hadith-library".into(), Runs::WithPlugin, cx, |_| Ok((t("Downloading in the Hadith panel").to_string(), vec![vec!["hadith".into(), "download".into()]])));
+                }))
+            };
+            downloads.push(grouped::row(Some("hadith"), t("Hadith library")).caption(caption).trailing(presence(installed)).trailing(action).render(stack, mono.clone(), p));
+        }
         // The Qur'an plugin's text and meaning (downloaded, never bundled).
-        {
+        if quran_on {
             use mandara_services::quran::store;
             let key = "quran".to_string();
             // The text saved without its meaning (a download stopped
@@ -717,6 +723,12 @@ impl StudioView {
 
         div().row().flex_col().gap(px(GROUP_SECTION_GAP_PX)).child(div().row().flex_col().gap(px(BENTO_GAP_PX)).child(hero).children(message)).child(checks).child(downloads).child(storage).into_any_element()
     }
+}
+
+/// Don't inspect plugin storage or offer a download the shell would refuse.
+fn download_enabled(id: &str, cx: &App) -> bool {
+    let plugins = &mandara_ui::state::config(cx).read(cx).get().plugins;
+    cx.try_global::<mandara_plugins::PluginRegistry>().is_some_and(|r| r.is_enabled(id, plugins))
 }
 
 /// Whether the Maintenance plugin is on (its registry's word).
