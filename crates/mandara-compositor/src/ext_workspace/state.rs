@@ -539,6 +539,7 @@ impl State {
             geometry: Some(w.rect),
             on_special: w.overlay,
             special_shown: w.overlay && w.visible,
+            fills_work_area: false,
             maximized: false,
         }
     }

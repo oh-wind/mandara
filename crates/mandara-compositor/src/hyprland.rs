@@ -49,6 +49,10 @@ pub struct HyprMonitor {
     pub width: i32,
     #[serde(default)]
     pub height: i32,
+    #[serde(default)]
+    pub reserved: [i32; 4],
+    #[serde(default)]
+    pub transform: i32,
     #[serde(default = "one")]
     pub scale: f32,
     #[serde(default)]
@@ -151,6 +155,19 @@ impl HyprClient {
         u64::from_str_radix(self.address.trim_start_matches("0x"), 16).unwrap_or(0)
     }
 
+    // Hyprland reports goal rectangles in logical units and monitor modes
+    // in physical pixels. Account for rotation, reserved bars and scaling.
+    fn covers_work_area(&self, monitors: &[HyprMonitor]) -> bool {
+        let Some(m) = monitors.iter().find(|m| m.id == Some(self.monitor)) else { return false };
+        let (Some([x,y]), Some([w,h])) = (self.at, self.size) else { return false };
+        let [l,t,r,b] = m.reserved;
+        let (pw,ph) = if m.transform & 1 == 1 { (m.height,m.width) } else { (m.width,m.height) };
+        let width = (pw as f32 / m.scale).round() as i32 - l - r;
+        let height = (ph as f32 / m.scale).round() as i32 - t - b;
+        width > 0 && height > 0 && (x-m.x-l).abs() <= 2 && (y-m.y-t).abs() <= 2
+            && (x+w-m.x-l-width).abs() <= 2 && (y+h-m.y-t-height).abs() <= 2
+    }
+
     /// Resolve connector names when available; retain geometry if monitor metadata is missing.
     fn client(&self, focused: bool, monitors: &[HyprMonitor]) -> ClientInfo {
         ClientInfo {
@@ -179,6 +196,7 @@ impl HyprClient {
             }),
             focused,
             floating: self.floating,
+            fills_work_area: self.covers_work_area(monitors),
             maximized: self.fullscreen.as_i64() == Some(1),
             fullscreen: self.fullscreen.as_bool().unwrap_or(false) || self.fullscreen.as_i64().unwrap_or(0) > 0,
             minimized: false,

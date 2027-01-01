@@ -46,6 +46,8 @@ impl Dirty {
             "workspace" | "workspacev2" | "createworkspace" | "createworkspacev2" | "destroyworkspace" | "destroyworkspacev2" | "focusedmon" | "focusedmonv2" => self.navigation = true,
             // Showing or hiding a special workspace changes which of its
             // windows are shown (`special_shown`), worked out per client.
+            "changefloatingmode" | "moveworkspace" | "moveworkspacev2" |
+            "togglegroup" | "moveintogroup" | "moveoutofgroup" => self.clients = true,
             "openwindow" | "closewindow" | "movewindow" | "movewindowv2" | "fullscreen" | "activespecial" | "activespecialv2" => {
                 self.navigation = true;
                 self.clients = true;

@@ -250,7 +250,7 @@ pub struct ShellView {
     sidebar_cx: PanelCx,
     /// Bar auto-hide / per-output visibility, and this frame's bar shift.
     autohide: crate::bar::autohide::AutoHide,
-    maximized_on_output: bool,
+    edge_reason: EdgeReason,
     bar_shift: f32,
     /// The primary bar's layout length along its edge: a vertical bar stops
     /// between extra top/bottom bars.
@@ -821,15 +821,15 @@ impl ShellView {
         // The last *window* that had focus. "No client focused" (our own
         // surface took focus) is never stored, so focus returning to the
         // same window after a click on Mandara is not a change.
-        let maximized_on_output = has_maximized_window(hub.read(cx), &monitor);
+        let initial_edge = edge_reason(hub.read(cx), &monitor);
         let mut last_window = hub.read(cx).focused.as_ref().map(|c| c.id);
         // (Notification popups live on their own surface: `crate::toasts`.)
         cx.observe(&hub, move |this: &mut Self, hub, cx| {
             // An app can maximize without a focus change. A transient dialog
             // or a click on the bar must not reset the underlying layout.
-            let maximized = has_maximized_window(hub.read(cx), &this.monitor);
-            if this.maximized_on_output != maximized {
-                this.maximized_on_output = maximized;
+            let reason = edge_reason(hub.read(cx), &this.monitor);
+            if this.edge_reason != reason {
+                this.edge_reason = reason;
                 cx.notify();
             }
             let Some(focus) = hub.read(cx).focused.as_ref().map(|c| c.id) else { return };
@@ -930,7 +930,7 @@ impl ShellView {
             keys_for: (None, false),
             menu_anchor: 0.0,
             sidebar_cx: PanelCx::new(),
-            maximized_on_output,
+            edge_reason: initial_edge,
             autohide: crate::bar::autohide::AutoHide::new(
                 monitor_for_autohide,
                 |v: &mut ShellView| &mut v.autohide,
@@ -2822,12 +2822,24 @@ fn place(b: Bounds<Pixels>) -> gpui::Div {
         .h(b.size.height)
 }
 
-fn has_maximized_window(hub: &crate::hub::Hub, monitor: &str) -> bool {
-    let Some(nav) = hub.navigation.get(monitor) else { return false };
-    hub.clients.iter().any(|c| {
-        c.maximized && !c.minimized && !c.on_special && c.monitor == monitor
-            && nav.contains_active(&c.tags)
-    })
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum EdgeReason { Normal, Maximized, Solo }
+
+fn edge_reason(hub: &crate::hub::Hub, monitor: &str) -> EdgeReason {
+    let Some(nav) = hub.navigation.get(monitor) else { return EdgeReason::Normal };
+    let mut tiled = 0;
+    let mut fills = false;
+    for c in &hub.clients {
+        if c.minimized || c.on_special || c.monitor != monitor || !nav.contains_active(&c.tags) { continue; }
+        // Explicit requests take precedence. A full-screen video is neither.
+        if c.maximized { return EdgeReason::Maximized; }
+        if c.fullscreen { return EdgeReason::Normal; }
+        if !c.floating {
+            tiled += 1;
+            fills = c.fills_work_area;
+        }
+    }
+    if tiled == 1 && fills { EdgeReason::Solo } else { EdgeReason::Normal }
 }
 
 // Fill the band's existing reservation, including a floating bar's inset.
@@ -2900,7 +2912,12 @@ impl Render for ShellView {
         // Resolved once per frame: geometry, radii (global roundness) and
         // the panel / sidebar springs follow Studio edits immediately.
         self.metrics = Metrics::on_output(&cfg, &self.monitor, crate::style::radius_scale());
-        fit_maximized_bar(&mut self.metrics, self.maximized_on_output, cfg.bar().window_gap());
+        let adaptive = self.metrics.position == BarPosition::Top && match self.edge_reason {
+            EdgeReason::Normal => false,
+            EdgeReason::Maximized => true,
+            EdgeReason::Solo => true,
+        };
+        fit_maximized_bar(&mut self.metrics, adaptive, cfg.bar().window_gap());
         self.capsule_ids.clone_from(&cfg.bar().item_capsule);
         let (panel_spring, panel_custom) = spring_for(PANEL_SPRING, &cfg.panels.spring);
         self.panel.set_config(panel_spring);
@@ -5866,18 +5883,29 @@ mod tests {
         hub.clients.push(ClientInfo {
             monitor: "DP-1".into(), tags: vec![2], focused: false, ..Default::default()
         });
-        assert!(!has_maximized_window(&hub, "DP-1"));
+        assert_eq!(edge_reason(&hub, "DP-1"), EdgeReason::Normal);
+        hub.clients[0].fills_work_area = true;
+        assert_eq!(edge_reason(&hub, "DP-1"), EdgeReason::Solo);
+        hub.clients.push(hub.clients[0].clone());
+        assert_eq!(edge_reason(&hub, "DP-1"), EdgeReason::Normal);
+        hub.clients[1].floating = true;
+        assert_eq!(edge_reason(&hub, "DP-1"), EdgeReason::Solo);
+        hub.clients.pop();
+        hub.clients[0].floating = true;
+        assert_eq!(edge_reason(&hub, "DP-1"), EdgeReason::Normal);
+        hub.clients[0].fullscreen = true;
+        assert_eq!(edge_reason(&hub, "DP-1"), EdgeReason::Normal);
         hub.clients[0].maximized = true;
-        assert!(has_maximized_window(&hub, "DP-1"));
-        assert!(!has_maximized_window(&hub, "HDMI-A-1"));
+        assert_eq!(edge_reason(&hub, "DP-1"), EdgeReason::Maximized);
+        assert_eq!(edge_reason(&hub, "HDMI-A-1"), EdgeReason::Normal);
         hub.clients[0].tags = vec![1];
-        assert!(!has_maximized_window(&hub, "DP-1"));
+        assert_eq!(edge_reason(&hub, "DP-1"), EdgeReason::Normal);
         hub.clients[0].tags = vec![2];
         hub.clients[0].on_special = true;
-        assert!(!has_maximized_window(&hub, "DP-1"));
+        assert_eq!(edge_reason(&hub, "DP-1"), EdgeReason::Normal);
         hub.clients[0].on_special = false;
         hub.clients[0].minimized = true;
-        assert!(!has_maximized_window(&hub, "DP-1"));
+        assert_eq!(edge_reason(&hub, "DP-1"), EdgeReason::Normal);
     }
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
