@@ -2633,7 +2633,12 @@ mod tests {
             let shown = |cfg: &ShellConfig| shown_settings(m, cfg, Some(&r)).0;
             assert!(shown(&cfg).iter().all(|s| !in_own_table(id, s.path)));
             mandara_plugins::lifecycle::restore(&mut cfg, id, None);
-            assert_eq!(shown(&cfg).len(), plugin_settings(m).len(), "{id}");
+            // A toggle and its download action can share the same setting.
+            // The modal shows one row per path, as it does for other plugins.
+            let paths = |rows: Vec<Setting>| rows.into_iter().map(|s| s.path).collect::<std::collections::BTreeSet<_>>();
+            let expected = paths(plugin_settings(m));
+            assert!(expected.iter().any(|p| in_own_table(id, p)));
+            assert_eq!(paths(shown(&cfg)), expected, "{id}");
             mandara_plugins::lifecycle::remove(&mut cfg, id, id).unwrap();
             assert!(shown(&cfg).iter().all(|s| !in_own_table(id, s.path)));
         }
