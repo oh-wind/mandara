@@ -2696,7 +2696,9 @@ Edge
 Edge catchers
 Edge dock
 Edge frame
+Edge frame for a single tiled window
 Edge frame only
+Edge frame when maximized
 Edge frame, floating glass pills, one island, a thin hairline, a tiny micro pill or a notch hanging from the edge
 Edge frame, hairline and notch only
 Edge gap
@@ -3073,6 +3075,8 @@ Fill mode
 Fill quiet moments with His remembrance; it is a treasure kept for you.
 Fill style
 Fill the screen
+Fill the top bar when a window is explicitly maximized in Hyprland
+Fill the top bar when one tiled window fills the workspace. Floating windows alone do not count.
 Fill under the curve
 Filled
 Filled dial
@@ -3803,6 +3807,7 @@ Hover
 Hover highlight
 Hover lift
 Hover menus
+Hover over a workspace with two or more windows and click a title to switch to it
 Hovering never moves the selection
 How Mandara starts apps from the launcher, dock and bar: a prefix such as uwsm app --, a systemd scope per app, and the terminal for terminal apps.
 How a community opens; change it any time in the panel
@@ -10859,7 +10864,9 @@ Workspace overview · all tags
 Workspace overview · occupied
 Workspace overview · scroll all
 Workspace overview · scroll occupied
+Workspace window list on hover
 Workspace {id}
+Workspace {workspace} · {count} windows
 Workspaces
 World
 World clock
